@@ -15,7 +15,7 @@ It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 
 | `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `nautilus.yaml`) |
 | `tests/` | host unit tests and golden CDR files |
 | `tools/` | `env.sh`, `check.sh`, ROS type generation and the Lyrical/rmw_zenohd container, soak and acceptance drivers |
-| `docs/` | `DESIGN.md` (hardware, configuration, interfaces, timing, test evidence), `ROS_TRANSPORT.md` (ROS stack provenance and internals), `MIGRATION.md` (updating and recovering boards), `TOPSIDE_CHANGES.md`, acceptance report |
+| `docs/` | `DESIGN.md` (hardware, configuration, interfaces, timing, test evidence), `ROS_TRANSPORT.md` (ROS stack provenance and internals), `TOPSIDE_CHANGES.md` |
 
 ## Build and test
 
@@ -40,8 +40,29 @@ mosquitto_pub -h <broker> -q 1 -t '<root>/cmd/ota' -m '{"url":"http://<host-ip>:
 ```
 
 `POST /api/ota` on the web UI does the same. A new image must pass its self-test within
-`ota.self_test_timeout_s` or the board returns to the previous slot. Serial recovery and the bootloader
-provisioning step for new units are in `docs/MIGRATION.md`.
+`ota.self_test_timeout_s` or the board returns to the previous slot; `{"action":"boot_previous"}` on `cmd/ota`
+(or `POST /api/ota/boot_previous`) switches back by hand. Images accept the project names `hotel_monitor_fw`,
+`herc_hotel_fw` and `herc_hotel_p4`; a board still running an image built before the 2026-11-05 rename accepts
+only the last two and must be updated over serial once.
+
+Boards still on the legacy `herc_hotel_p4` image take the same URL as a bare string on `herc-hotel-p4/cmd/ota`.
+Archive the legacy slot first (`esptool.py --chip esp32p4 -p PORT read_flash 0x20000 0x700000 legacy.bin`): the
+second OTA overwrites it. Their original bootloader does not roll back a failed image (slot state stays `new`);
+`bsp_boot_guard` covers that in software, and `idf.py -p PORT bootloader-flash` installs the rollback-capable
+bootloader as a one-time provisioning step (back up the 24 KB at 0x2000 first).
+
+Serial recovery, with USB-C attached (`ls /dev/cu.usbmodem*`):
+
+```sh
+source tools/env.sh
+idf.py -p /dev/cu.XXXX monitor                                              # boot log, Ctrl-] to exit
+esptool.py --chip esp32p4 -p /dev/cu.XXXX write_flash 0x720000 build/hotel_monitor_fw.bin   # ota_1 only
+idf.py -p /dev/cu.XXXX erase-otadata                                        # boot ota_0 again
+idf.py -p /dev/cu.XXXX flash                                                # everything: wipes both slots
+```
+
+Bench: board 192.168.65.148, broker, HTTP server, `rmw_zenohd` and SNTP (chrony: `sudo /opt/homebrew/sbin/chronyd
+-f /opt/homebrew/etc/chrony.conf`) on the Mac at 192.168.65.108.
 
 ## Configuration
 

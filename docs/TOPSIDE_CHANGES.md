@@ -73,6 +73,6 @@ board emulates a real Bender, so the parser is verified against that emulation.
 ## 5. Legacy retained topics
 
 `herc-hotel-p4/status`, `leak/threshold`, `i2c/motor_temperature/offset`, `ring/*`, `telemetry/mode`,
-`ota/state` and 40 `homeassistant/.../herc_hotel_p4_*/config` entries were retained on the bench broker and
-were cleared on 2026-10-29 (`docs/MIGRATION.md`, "Legacy retained cleanup"); a field broker that ran the
-legacy image needs the same one-off cleanup.
+`ota/state` and 40 `homeassistant/.../herc_hotel_p4_*/config` entries stay retained on any broker that served
+the legacy image. List them with `mosquitto_sub --retained-only -W 4 -t 'herc-hotel-p4/#' -t 'homeassistant/#' -F '%t'`
+and clear each with `mosquitto_pub -h HOST -r -n -t <topic>` (done on the bench broker 2026-10-29).
