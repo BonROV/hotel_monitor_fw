@@ -11,7 +11,6 @@ header{display:flex;gap:14px;align-items:center;padding:10px 14px;background:#0d
 header h1{font-size:16px;margin:0 8px 0 0}header .id{color:var(--mut);font-family:ui-monospace,monospace}
 nav button{background:none;border:1px solid #2a2f36;color:var(--fg);padding:6px 12px;border-radius:6px;cursor:pointer}
 nav button.on{border-color:var(--acc);color:var(--acc)}
-.banner{background:#4a3a10;color:#ffe08a;padding:6px 14px;font-size:13px}
 main{padding:14px;max-width:1200px;margin:auto}section{display:none}section.on{display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 .card{background:var(--card);border:1px solid #2a2f36;border-radius:8px;padding:12px}
@@ -31,7 +30,6 @@ img.cam{width:100%;background:#000;border-radius:6px}.mut{color:var(--mut)}
 <header><h1>Hotel board</h1><span class="id" id="ident">…</span>
 <nav><button data-tab="dash" class="on">Dashboard</button><button data-tab="cam">Camera</button><button data-tab="ota">OTA</button></nav>
 <span class="mut" id="clock"></span></header>
-<div class="banner">No authentication: anyone on this network can read, command or reflash the board (trusted-network assumption, see DESIGN.md).</div>
 <main>
 <section id="dash" class="on">
  <div class="grid">
@@ -64,7 +62,7 @@ const cls=s=>s==='ok'?'ok':(s==='absent'||s==='disabled')?'mut':'bad';
 async function tick(){
  const st=await J('/api/status');if(!st.json)return;const b=st.json.boot,h=st.json.health;
  $('#ident').textContent=`${b.namespace}  ${b.fw_version}  ${b.ip}`;
- $('#status').innerHTML=row('firmware',b.fw_version)+row('partition',`${b.partition} (${b.ota_state})`)+row('self-test',b.self_test,b.self_test==='pass'?'ok':'warn')+row('config',`${b.config.source}/${b.config.state} gen ${b.config.generation}`)+row('reset reason',b.reset_reason)+row('mqtt root',b.mqtt_root);
+ $('#status').innerHTML=row('firmware',b.fw_version)+row('partition',`${b.partition} (${b.ota_state})`)+row('self-test',b.self_test,b.self_test==='pass'?'ok':'warn')+row('config schema',b.config_schema)+row('reset reason',b.reset_reason)+row('mqtt root',b.mqtt_root);
  $('#health').innerHTML=row('uptime',h.uptime_s+' s')+row('internal heap free/min',`${h.heap.internal_free} / ${h.heap.internal_min}`)+row('mqtt',h.mqtt.connected?'connected':'down',h.mqtt.connected?'ok':'bad')+row('zenoh',h.zenoh.state,h.zenoh.state==='up'?'ok':'warn')+row('sntp',h.sntp.synced?'synced':'unsynced',h.sntp.synced?'ok':'warn')+row('sweep avg/max ms',`${(h.sampler.sweep_ms_avg_x10/10).toFixed(1)} / ${h.sampler.sweep_ms_max}`)+row('overruns / bus errors',`${h.sampler.overruns} / ${h.sampler.bus_errors}`)+row('i2c found',h.i2c.found||'—')+row('camera',h.camera.ready?'ready':'not ready',h.camera.ready?'ok':'mut')+row('serial frames / drops',`${h.serial.frames} / ${h.serial.overflow_drops+h.serial.ring_drops+h.serial.dropped_overlong}`);
  const sn=await J('/api/snapshot');if(!sn.json)return;const d=sn.json;let rows='';
  for(const [port,chs] of Object.entries(d.analog))for(const [ch,v] of Object.entries(chs))rows+=`<tr><td>${port}/${ch}</td><td class="${cls(v.status)}">${v.status}</td><td>${v.raw??'—'}</td><td>${v.volts==null?'—':v.volts.toFixed(5)}</td><td>${v.scale}</td><td>${v.seq}</td></tr>`;
