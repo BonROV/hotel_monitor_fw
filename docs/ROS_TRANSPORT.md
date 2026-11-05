@@ -1,8 +1,7 @@
-# ROS 2 transport: Pico-ROS on zenoh-pico (Phase 5)
+# ROS 2 transport: Pico-ROS on zenoh-pico
 
-Status 2026-11-05: Pico-ROS, zenoh-pico and Micro-CDR come from one git submodule, the picoros-espidf-component
-(section 1); the transport (`bsp/bsp_zenoh.c`, `app/ros_encode.c`, `app/cdr_cmd.c`) has run on the bench since
-2026-10-28 and through the 13.3 h soak of 2026-11-03 (DESIGN.md §6).
+Pico-ROS, zenoh-pico and Micro-CDR come from one git submodule, the picoros-espidf-component (§1). The
+transport is `bsp/bsp_zenoh.c`, `app/ros_encode.c` and `app/cdr_cmd.c`; bench evidence is in DESIGN.md §6.
 
 ## 1. Where the stack comes from
 
@@ -35,7 +34,7 @@ Rule: changes to Pico-ROS, the component or zenoh-pico are made on the forks as 
 the `integration/*` branches only re-point submodules. Never rebase or delete a fork branch that a firmware
 commit pins.
 
-## 2. zenoh-pico fixes on the fork (upstream PRs #1361, #1362, #1363)
+## 2. zenoh-pico fixes on the BonROV fork (upstream PRs #1361, #1362, #1363)
 
 #1361, `src/link/transport/tcp/tcp_esp32.c`, mirrors what `tcp_lwip.c` and the other ports already do:
 
@@ -50,51 +49,48 @@ commit pins.
 
 #1362 bounds the reopen retry loop and removes zero-tick sleeps on ESP-IDF (the executor spun on a closed
 socket until the task watchdog fired, DESIGN.md §6 2026-10-28). #1363 fixes 32-bit overflow in the executor's
-wake-up arithmetic. Until they land upstream the fork branch carries them; bumping zenoh-pico means rebasing
-that branch on the new tag on the fork, not here.
+wake-up arithmetic. Bumping zenoh-pico before they land means rebasing `bonrov/1.10.2-espidf` on the new tag.
 
 ## 3. Pico-ROS is used unmodified; firmware-side policy
 
-The in-tree `// HH:` edits that earlier firmware versions carried are gone. What they did is either handled
-in `bsp/bsp_zenoh.c`, already guaranteed by the configuration schema, or not needed by this board:
+Everything the board needs beyond upstream Pico-ROS lives in `bsp/bsp_zenoh.c` or is guaranteed by the
+configuration schema:
 
-| Concern | Where it lives now |
+| Concern | Where it lives |
 |---|---|
-| Executor task name/priority/stack (`zenoh_exec`, 6, 6144 B) | `picoros_interface_t.executor_task_attributes` (fork, upstream PR) set from a static `z_task_attr_t` in `bsp_zenoh.c`. Without it zenoh-pico's defaults apply: unnamed, `configMAX_PRIORITIES/2` = 12 (same as `i2c_sampler`), 5120 B. |
+| Executor task name/priority/stack (`zenoh_exec`, 6, 6144 B) | `picoros_interface_t.executor_task_attributes` (upstream since Pico-ROS #29) set from a static `z_task_attr_t` in `bsp_zenoh.c`. Without it zenoh-pico's defaults apply: unnamed, `configMAX_PRIORITIES/2` = 12 (same as `i2c_sampler`), 5120 B. |
 | Lease 60000 ms / factor 2 | `_Static_assert` in `bsp_zenoh.c` against the generated `config.h`; values set in `PICOROS_ZENOH_CMAKE_ARGS`. |
 | Publisher options | upstream passes `pub->opts` straight to `z_declare_publisher()`; a zeroed struct means priority 0 (zenoh's control priority). `declare_pub()` calls `z_publisher_options_default(&p->opts)` first. |
 | Leading `/` in names | `topic()` in `bsp_zenoh.c` strips it before Pico-ROS sees the name (rmw_zenoh keys are `<domain>/<name without slash>/...`). |
 | Key expression / token length | upstream truncates silently into `KEYEXPR_SIZE` 400 / `TOPIC_MAX_NAME` 124. `app/config_schema.c` rejects any full topic name over `HH_ROS_NAME_MAX` (120, so ≤ 119 after the slash) and any liveliness token over `HH_KEYEXPR_MAX` (400) at config validation, so no name reaches those limits. |
 | Entity ids in liveliness tokens | upstream uses the constant `11` for every publisher/subscriber. rmw_zenoh hashes the whole token into the GID, so only two entities of the same kind on the same topic and type would collide; the board declares one publisher per topic and one subscriber. |
 | Subscriber receive buffer | upstream copies each sample into a `z_malloc()` buffer on the executor task and frees it after the callback (ColorRGBA = 20 bytes). `on_ring_cmd()` only decodes and enqueues. |
-| Receive-side string decoding (`ucdr_deserialize_rstring` bounds) | not needed: the board decodes ColorRGBA with its own bounded decoder (`app/cdr_cmd.c`); picoserdes `ps_des_*` is used only in host tests on well-formed data. Upstream PR #25 (rosterloh) covers it. |
+| Receive-side string decoding (`ucdr_deserialize_rstring` bounds) | the board decodes ColorRGBA with its own bounded decoder (`app/cdr_cmd.c`); picoserdes `ps_des_*` is bounded upstream since Pico-ROS #25 and used only in host tests. |
 | NULL `rstring` encoding | `app/ros_encode.c` never passes NULL (`frame_id = ""`). |
 | `picoros_interface_is_up()` before the first `z_open` | not called (it dereferences NULL); `s_opened` tracks the session. |
 | `picoparams` | not compiled (the component leaves it out). |
 
-Upstream `picoros.c` still uses zenoh-pico's internal `_z_bytes_len()` / `_z_bytes_to_buf()` in the subscriber
-path and pokes `callback._val.context`; both exist in 1.10.2 and the fork example runs on it. A zenoh-pico
-bump through the fork must re-check this (the public-API rewrite is a pending upstream PR branch).
+Upstream `picoros.c` uses zenoh-pico's internal `_z_bytes_len()` / `_z_bytes_to_buf()` in the subscriber path
+and pokes `callback._val.context`; both exist in 1.10.2. Re-check this on every zenoh-pico bump.
 
 ## 4. Key expressions and liveliness tokens as built
 
 Domain `D` (0), node name `N` (`hotel_e19347`), zenoh session id `Z` (32 lowercase hex), type `T`
 (`io_interfaces::msg::dds_::RawAnalogArray`), hash `H` (64 hex), topic name `t` after stripping the leading
-`/` (`hotel_e19347/status/j4_analog`), `t%` = `t` with `/` replaced by `%`.
+`/` (`herc/hotel/j4_analog`), `t%` = `t` with `/` replaced by `%`.
 
 ```
 data key (pub/sub)   D/t/T_/RIHS01_H
-                     0/hotel_e19347/status/j4_analog/io_interfaces::msg::dds_::RawAnalogArray_/RIHS01_89aeaa9a...
+                     0/herc/hotel/j4_analog/io_interfaces::msg::dds_::RawAnalogArray_/RIHS01_89aeaa9a...
 service key          D/N/t/T_/RIHS01_H          (D/t/T_/RIHS01_H when node name is NULL)
 node token           @ros2_lv/D/Z/0/0/NN/%/%/N
 entity token         @ros2_lv/D/Z/0/<n>/<kind>/%/%/N/%t%/T_/RIHS01_H/::,:,:,:,,
                      kind = MP publisher, MS subscriber, SS service (SS mangles "N/t");  n = 1, 2, ... per session
-                     example: @ros2_lv/0/<Z>/0/1/MP/%/%/hotel_e19347/%hotel_e19347%status%j4_analog/io_interfaces::msg::dds_::RawAnalogArray_/RIHS01_89aeaa9a.../::,:,:,:,,
+                     example: @ros2_lv/0/<Z>/0/1/MP/%/%/hotel_e19347/%herc%hotel%j4_analog/io_interfaces::msg::dds_::RawAnalogArray_/RIHS01_89aeaa9a.../::,:,:,:,,
 ```
 
 Enclave and namespace are hard-coded to `%` (= `/`) by Pico-ROS: the node lives in the root namespace and the
-vehicle/board prefix is carried in the topic name, exactly as the design table expects
-(`/hotel_e19347/status/j4_analog`). The QoS field `::,:,:,:,,` is rmw_zenoh's own encoding of an all-default
+vehicle/board prefix is carried in the topic name (`/herc/hotel/j4_analog`). The QoS field `::,:,:,:,,` is rmw_zenoh's own encoding of an all-default
 profile (reliable, volatile, keep-last 10). Lyrical's optional trailing `/<backends>` segment is not emitted
 (only required for `rosidl::Buffer` types; parsing treats it as optional). The attachment is the packed
 `{int64 seq, int64 time_ns, uint8 16, uint8 gid[16]}` struct with a per-publisher random GID and a
@@ -133,7 +129,7 @@ the colcon build of `oet_ws/src/roship_interfaces/io_interfaces` inside the imag
 `ROSTYPE_HASH(ros_X)` for `rmw_topic_t.type` / `.rihs_hash`. Any change to a `.msg` in oet_ws changes the
 hash: rerun `tools/gen_ros_types.sh` (it rebuilds the image, which recompiles io_interfaces) and commit.
 
-### Serialization rules for `app/ros_encode.c` (Phase 6)
+### Serialization rules for `app/ros_encode.c`
 
 * Write the 4-byte encapsulation `00 01 00 00` yourself, `ucdr_init_buffer(&w, buf + 4, cap - 4)`, call
   `ps_ser_<T>(&w, &msg)` directly and check both the return value and `w.error`. `ps_serialize()` discards
@@ -168,40 +164,35 @@ upstream Pico-ROS/picoros-espidf-component and retire the two `integration/*` br
 Prerequisites: colima running (`colima start --cpu 4 --memory 6 --disk 40`), Homebrew `docker`,
 `docker-compose`, `docker-buildx`. The Homebrew plugins are only found by `docker compose` / BuildKit when
 `~/.docker/config.json` contains `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]`;
-otherwise call `docker-compose` directly. `colima start --network-address` did not yield a VM address on this
-Mac (needs socket_vmnet/sudo), and a host-IP port binding (`192.168.65.108:7447:7447`) fails because dockerd
-runs inside the VM; the compose file therefore publishes `7447:7447` on all host interfaces, which colima
-forwards to the Mac's `0.0.0.0`. Verified 2026-10-28: `nc -z 192.168.65.108 7447` succeeds, i.e. the router
-is reachable from the bench LAN at **`tcp/192.168.65.108:7447`** (macOS may prompt to allow incoming
-connections the first time). socat is not needed.
+otherwise call `docker-compose` directly. dockerd runs inside the colima VM, so a host-IP port binding fails;
+the compose file publishes `7447:7447` on all host interfaces, and the router is reachable from the bench LAN at
+**`tcp/192.168.65.108:7447`** (macOS may prompt to allow incoming connections the first time).
 
 ```sh
 C="docker compose -f tools/docker/compose.yaml"
 $C build                       # image hh-lyrical:local: ros-base + rmw_zenoh_cpp + io_interfaces (colcon, from the oet_ws
-                               # checkout passed as a read-only named build context); type-gen runs from the submodule
+                               # checkout passed as a read-only named build context)
 $C up -d router                # ros2 run rmw_zenoh_cpp rmw_zenohd, tcp/[::]:7447 -> host 7447
 $C logs router                 # "Started Zenoh router with id ..."
 $C run --rm ros ros2 node list
 $C run --rm ros ros2 topic list -t
-$C run --rm ros ros2 topic info -v /hotel_e19347/status/j4_analog      # expect Topic type hash: RIHS01_89aeaa9a...
-$C run --rm ros ros2 topic echo /hotel_e19347/status/j2_analog
-$C run --rm ros ros2 topic hz /hotel_e19347/status/j4_analog
+$C run --rm ros ros2 topic info -v /herc/hotel/j4_analog               # expect Topic type hash: RIHS01_89aeaa9a...
+$C run --rm ros ros2 topic echo /herc/hotel/j2_analog
+$C run --rm ros ros2 topic hz /herc/hotel/j4_analog
 $C run --rm ros ros2 topic echo /diagnostics
-$C run --rm ros ros2 topic pub --once /hotel_e19347/cmd/ring std_msgs/msg/ColorRGBA '{a: 0.2}'
+$C run --rm ros ros2 topic pub --once /herc/hotel/cmd/ring std_msgs/msg/ColorRGBA '{a: 0.2}'
 $C down                        # stop the router
 ```
 
 The `ros` service runs with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` and
 `ZENOH_CONFIG_OVERRIDE='mode="client";connect/endpoints=["tcp/router:7447"]'`, i.e. the same client-mode
-path the board uses. Round trip verified 2026-10-28: `ros2 topic pub -r 5 /hotel_e19347/cmd/ring
-std_msgs/msg/ColorRGBA '{a: 0.2}'` in one `ros` container; `ros2 topic list -t`, `ros2 topic info -v`
-(`Topic type hash: RIHS01_77a7a5b9...`, equal to `ros_ColorRGBA`'s table entry) and `ros2 topic echo --once`
-(`a: 0.2`) in another.
+path the board uses. Long-running `ros2 topic hz` / `echo` inside `docker compose run` can hang the host shell:
+give the container a `--name` and a host-side `docker rm -f` watchdog, or use a bounded `--once` / `timeout`.
 
 ## 8. Open risks
 
-* **Single-maintainer Pico-ROS.** One main author, sparse commits, open issues #22/#23/#25 and our PRs
-  pending. Nothing is edited here any more: fixes go to the fork as upstream PRs and the submodule is bumped.
+* **Single-maintainer Pico-ROS.** One main author, sparse commits. Our Pico-ROS PRs #25–#29 are merged;
+  picoros-espidf-component#4 and the zenoh-pico PRs are open. Fixes go upstream, then the submodule is bumped.
   The firmware pins a SHA, so the fork branches it pins must never be rebased or deleted.
 * **zenoh-pico fixes on the fork.** eclipse-zenoh/zenoh-pico #1361/#1362/#1363 are open; until they land a
   zenoh-pico bump means rebasing `bonrov/1.10.2-espidf` on the fork and re-pointing `integration/zenoh-fixes`. The connect bound equals
@@ -218,9 +209,7 @@ std_msgs/msg/ColorRGBA '{a: 0.2}'` in one `ros` container; `ros2 topic list -t`,
   session zid changes on every app-level reconnect (`bsp_zenoh.c` closes the old session first; until 2026-11-02 the
   close was skipped because the open flag was never set, leaking a session per reconnect), and the attachment GID is random: fine for rmw_zenoh's graph cache,
   but `publisher_gid` in `MessageInfo` never equals the graph GID (same as upstream Pico-ROS).
-* **Timestamps.** The attachment `time` is `CLOCK_MONOTONIC`; `header.stamp` must come from SNTP-synced
-  wall time in `app/time_map` (Phase 7, T3).
+* **Timestamps.** The attachment `time` is `CLOCK_MONOTONIC`; `header.stamp` is SNTP-synced wall time
+  (`bsp_time`) and 0 before the first sync.
 * **Harness.** Port 7447 is published on every interface of the Mac. The `--check` mode of
   `tools/gen_ros_types.sh` needs docker; CI without docker can only diff the committed header.
-* **Unverified on hardware.** Nothing in Phase 5 ran on the board; session open, liveliness visibility in
-  `ros2 node list`, reconnect after router restart and the 1 h soak are Phase 6.

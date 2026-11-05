@@ -14,8 +14,8 @@ It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 
 | `third_party/` | vendored code and the ROS stack submodule (`picoros`: the picoros-espidf-component, which nests Pico-ROS + zenoh-pico + Micro-CDR), with `VENDOR.md` (sources, pins, licences) |
 | `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `nautilus.yaml`) |
 | `tests/` | host unit tests and golden CDR files |
-| `tools/` | environment, `check.sh`, ROS type generation, ROS container, acceptance driver |
-| `docs/` | `DESIGN.md` (interfaces, timing, test evidence), `MIGRATION.md`, `ROS_TRANSPORT.md`, `TOPSIDE_CHANGES.md`, acceptance report |
+| `tools/` | `env.sh`, `check.sh`, ROS type generation and the Lyrical/rmw_zenohd container, soak and acceptance drivers |
+| `docs/` | `DESIGN.md` (hardware, configuration, interfaces, timing, test evidence), `ROS_TRANSPORT.md` (ROS stack provenance and internals), `MIGRATION.md` (updating and recovering boards), `TOPSIDE_CHANGES.md`, acceptance report |
 
 ## Build and test
 

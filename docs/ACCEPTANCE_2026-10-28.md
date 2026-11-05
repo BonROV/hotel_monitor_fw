@@ -1,4 +1,4 @@
-# Phase 10 acceptance with the A2D test board — 2026-10-28
+# Test-board acceptance — 2026-10-28
 
 Hotel `4a1d50e-bench` (192.168.65.148, `ota_1`), test board `herc-simulator-operator-1.2-leak-arm-20261018`
 (192.168.65.60), five Jn→Jn cables, JP1 fitted. Driven by `tools/phase10_acceptance.py` with the owner's

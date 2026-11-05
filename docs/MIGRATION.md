@@ -5,8 +5,8 @@ Bench: hotel board 192.168.65.148 (MAC 30:ed:a0:e1:93:47), broker/HTTP/DHCP on t
 
 ## Facts learned on 2026-10-28
 
-- **The bootloader originally on the bench board did not perform OTA rollback.** The first Phase 2 image
-  crashed in `app_main` (stack overflow, see DESIGN.md test evidence) and the bootloader kept
+- **The bootloader originally on the bench board did not perform OTA rollback.** The first new-firmware image
+  crashed in `app_main` (stack overflow, DESIGN.md §6) and the bootloader kept
   rebooting it instead of switching back to `ota_0`; slot states never left `new`. Consequences that
   remain in the firmware:
   - An app-level guard (`bsp_boot_guard`): after 3 consecutive boots without a self-test pass it sets
@@ -42,9 +42,7 @@ serial once (below), or OTA it first with an image that still carries the old pr
 5. Back-out: `mosquitto_pub -q 1 -t hotel_e19347/cmd/ota -m '{"action":"boot_previous"}'` or
    `curl -X POST -H 'Content-Type: application/json' http://192.168.65.148/api/ota/boot_previous`.
 
-Verified 2026-10-28: `cmd/ota` from `e2df7fa-bench` to `9108a39-bench` and on to `e2bd426-bench`
-(progress on `status/ota`, 7 s to `online`, self-test pass at +27 s). `ota_0` now holds a new-firmware
-image; the legacy image is only available from the archive above.
+On the bench both slots hold new firmware; the legacy image is only available from the archive above.
 
 ## First update from the legacy image
 
@@ -82,12 +80,10 @@ Done on the bench broker on 2026-10-29: the 7 `herc-hotel-p4/...` retained topic
 another broker, list them with `mosquitto_sub --retained-only -W 4 -t 'herc-hotel-p4/#' -t 'homeassistant/#' -F '%t'`
 and clear each with `mosquitto_pub -h HOST -r -n -t <topic>`.
 
-## Configuration (2026-11-02)
+## Configuration
 
-Configuration is build-time only: `config/default.yaml` plus `config/<site>.yaml`, chosen with
-`idf.py -DHH_SITE=<site> build`. To change a broker address, namespace or leak threshold on a board, edit the
-site YAML, rebuild and update over OTA. Images before `3762309` stored a runtime overlay in NVS
-(`hh_cfg` namespace); current images ignore it, and `status/boot.config_schema` reports the schema in use.
+Build-time only (README, DESIGN.md §3). Images before 2026-11-02 stored a runtime overlay in NVS (`hh_cfg`
+namespace); current images ignore it, and `status/boot.config_schema` reports the schema in use.
 
 ## Bench NTP server
 

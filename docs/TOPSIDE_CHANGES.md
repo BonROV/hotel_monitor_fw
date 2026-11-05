@@ -2,8 +2,7 @@
 
 Nothing in `oet_ws` is modified by this repository. The new firmware publishes raw, uncalibrated data under
 a configurable namespace; the topside owns calibration. Both site overlays set the namespace to `/herc/hotel`
-(MQTT root `herc/hotel`, since 2026-11-02; before that the bench used the MAC-derived `/hotel_e19347`) and read the
-names below with that prefix.
+(MQTT root `herc/hotel`); read the names below with that prefix.
 
 ## 1. MQTT diagnostics bridge (`src/herc/config/mqtt_diagnostics_bridge.yaml`, `node.py:138-140`)
 
@@ -52,7 +51,7 @@ calibrations apply.
   missing from the latest `leak` message must be treated as unknown, not as its last value.
 * `header.stamp` is 0 until SNTP is synchronised; `status/health.sntp.utc_ms` pairs with `t_ms` for mapping.
 
-## 4. Bender serial frames (decoded on board since 2026-11-03, raw still forwarded)
+## 4. Bender serial frames (decoded on board, raw still forwarded)
 
 The firmware decodes Bender frames on the board when `serial_j5.parser: bender` (the default) and publishes
 `bender/resistance` / `bender/fault` (ROS) and `bender/chN/state` (MQTT) as in §2 and §3; nothing topside needs to parse
