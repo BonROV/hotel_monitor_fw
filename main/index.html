@@ -39,7 +39,7 @@ img.cam{width:100%;background:#000;border-radius:6px}.mut{color:var(--mut)}
   <div class="card"><h2>Leak (J2)</h2><table id="leak"></table></div>
   <div class="card"><h2>Env (BME688)</h2><table id="env"></table></div>
   <div class="card"><h2>Bender (J5)</h2><table id="bender"></table></div>
-  <div class="card"><h2>LEDs</h2><table id="leds"></table><div class="row"><button class="act plain" id="ringoff">Ring: default</button><button class="act plain" id="ringwhite">Ring: white 20 s</button></div></div>
+  <div class="card"><h2>LEDs</h2><table id="leds"></table><div class="row"><button class="act plain" data-ring='{"pattern":"solid","w":255,"brightness":64,"timeout_s":20}'>Ring: white 20 s</button><button class="act plain" data-ring='{"pattern":"blink","r":0,"g":0,"b":255,"period_ms":1000,"timeout_s":60}'>Ring: blue blink 60 s</button><button class="act plain" data-ring='{"pattern":"off","timeout_s":60}'>Ring: off 60 s</button><button class="act plain" data-ring='{"pattern":"default"}'>Ring: default</button></div><span class="mut" id="ringmsg"></span></div>
  </div>
 </section>
 <section id="cam">
@@ -70,11 +70,11 @@ async function tick(){
  $('#leak').innerHTML=Object.entries(d.leak).map(([k,v])=>row(k,`${v.label}${v.volts==null?'':' ('+v.volts.toFixed(3)+' V)'} wet_events=${v.wet_events}`,v.label==='dry'?'ok':v.label==='wet'?'bad':'warn')).join('');
  const a=d.env;$('#env').innerHTML=a.valid?row('temperature',a.temperature_c.toFixed(2)+' °C')+row('humidity',(a.relative_humidity*100).toFixed(1)+' %')+row('pressure',(a.pressure_pa/100).toFixed(1)+' hPa')+row('gas',a.gas_ohm==null?'—':a.gas_ohm.toFixed(0)+' Ω'):row('env','invalid','warn');
  $('#bender').innerHTML=d.bender?Object.entries(d.bender).map(([k,v])=>row(k,v.valid?`${v.resistance_kohm} kΩ${v.fault?' FAULT':''}`:'no data',v.valid?(v.fault?'bad':'ok'):'warn')).join(''):row('parser','off','mut');
+ const rg=d.ring,nv=d.nav_leds;
+ $('#leds').innerHTML=(rg?row('ring',`${rg.pattern} rgbw ${rg.r},${rg.g},${rg.b},${rg.w} @${rg.brightness}${rg.pattern==='blink'?' '+rg.period_ms+' ms':''} (${rg.source}${rg.expires_in_s==null?'':', '+rg.expires_in_s+' s left'})`,rg.source==='default'?'mut':'ok'):row('ring','disabled','mut'))+(nv?row('nav',`${nv.pattern} ${nv.period_ms} ms port=${nv.port?'on':'off'} stbd=${nv.stbd?'on':'off'}`):row('nav','disabled','mut'));
  $('#clock').textContent=new Date().toLocaleTimeString();
 }
-$('#ringoff').onclick=()=>fetch('/api/snapshot');  // placeholder refresh; ring commands go via MQTT/ROS
-$('#ringwhite').onclick=()=>alert('Ring commands are accepted over MQTT (cmd/ring) and ROS (cmd/ring ColorRGBA); see DESIGN.md.');
-$('#leds').innerHTML=row('ring','commanded via MQTT/ROS; state on state/ring')+row('nav','default blink, state on state/nav_leds');
+document.querySelectorAll('button[data-ring]').forEach(b=>b.onclick=async()=>{const r=await post('/api/ring',b.dataset.ring);$('#ringmsg').textContent=r.ok?'':`ring: ${r.status} ${r.text}`;tick();});
 let camTimer=null;$('#camtoggle').onclick=()=>{if(camTimer){clearInterval(camTimer);camTimer=null;$('#camtoggle').textContent='Start polling';return}const load=()=>{const t=performance.now();$('#camimg').src='/snapshot.jpg?t='+Date.now();$('#camimg').onload=()=>$('#camstat').textContent=`${Math.round(performance.now()-t)} ms`;};load();camTimer=setInterval(load,1000);$('#camtoggle').textContent='Stop polling'};
 async function loadOta(){const r=await J('/api/ota');$('#otastat').textContent=r.json?JSON.stringify(r.json,null,1):r.text}
 $('#otastart').onclick=async()=>{const u=$('#otaurl').value.trim();if(!u)return;$('#otastat').textContent=(await post('/api/ota',JSON.stringify({url:u}))).text;setTimeout(loadOta,1500)};

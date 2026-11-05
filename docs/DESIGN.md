@@ -109,9 +109,10 @@ from channel data. RIHS01 type hashes are generated in the Lyrical container and
 
 ### 4.3 HTTP (port 80, no authentication — trusted network only, banner on `/`)
 
-`GET /` dashboard (status, raw values, camera, OTA); `GET /api/status`; `POST /api/reboot`; `GET|POST /api/ota`
-(URL), `POST /api/ota/boot_previous`; `GET /api/snapshot` (raw values as JSON); camera `/snapshot.jpg` and the
-`/focus` lens-adjustment page. Nine routes. Mutating requests require `Content-Type: application/json`.
+`GET /` dashboard (status, raw values, LED state and ring buttons, camera, OTA); `GET /api/status`; `POST /api/reboot`;
+`GET|POST /api/ota` (URL), `POST /api/ota/boot_previous`; `POST /api/ring` (same JSON as MQTT `cmd/ring`, reported as
+`source: http`); `GET /api/snapshot` (raw values, ring and nav-LED state as JSON); camera `/snapshot.jpg` and the
+`/focus` lens-adjustment page. Ten routes. Mutating requests require `Content-Type: application/json`.
 
 ## 5. Timing, validity and faults
 

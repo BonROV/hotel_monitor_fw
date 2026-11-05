@@ -67,8 +67,10 @@ static void led_task(void *arg)
             xSemaphoreTake(s_state_lock, portMAX_DELAY);
             hh_ring_command(&s_ring, cmd.ring.pattern, cmd.ring.r, cmd.ring.g, cmd.ring.b,
                             cmd.ring.w, cmd.ring.brightness, cmd.ring.period_ms, cmd.ring.timeout_s,
-                            cmd.source == HH_CMD_SRC_ROS ? HH_LED_SRC_ROS : HH_LED_SRC_MQTT, now,
-                            cfg->ring.command_timeout_s);
+                            cmd.source == HH_CMD_SRC_ROS    ? HH_LED_SRC_ROS
+                            : cmd.source == HH_CMD_SRC_HTTP ? HH_LED_SRC_HTTP
+                                                            : HH_LED_SRC_MQTT,
+                            now, cfg->ring.command_timeout_s);
             xSemaphoreGive(s_state_lock);
             s_change_count++;
         }

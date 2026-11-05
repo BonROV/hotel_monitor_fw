@@ -9,6 +9,7 @@
 
 #include "bsp/bsp.h"
 #include "hh/json.h"
+#include "hh/led_json.h"
 #include "hh/telemetry_json.h"
 
 static const char *TAG = "bsp_http";
@@ -173,6 +174,31 @@ static esp_err_t h_snapshot(httpd_req_t *req)
     {
         hh_jw_null(&w, "bender");
     }
+    {
+        bsp_led_state_t led;
+        uint32_t led_seq = led_ctrl_change_count();
+        led_ctrl_state(&led);
+        if (cfg->ring.enabled &&
+            hh_json_ring_state(&led.ring, led.source, led.expires_in_s, cfg->ring.count,
+                               bsp_boot_id(), led_seq, now, item, sizeof(item)) > 0)
+        {
+            hh_jw_raw(&w, "ring", item);
+        }
+        else
+        {
+            hh_jw_null(&w, "ring");
+        }
+        if (cfg->nav.enabled &&
+            hh_json_nav_state(led.nav_pattern, led.nav_period_ms, led.nav_port, led.nav_stbd,
+                              bsp_boot_id(), led_seq, now, item, sizeof(item)) > 0)
+        {
+            hh_jw_raw(&w, "nav_leds", item);
+        }
+        else
+        {
+            hh_jw_null(&w, "nav_leds");
+        }
+    }
     hh_jw_obj_end(&w);
     if (hh_jw_finish(&w) < 0)
     {
@@ -199,6 +225,13 @@ static esp_err_t h_reboot(httpd_req_t *req)
     char body[BODY_MAX];
     int n = read_json_body(req, body, sizeof(body));
     return n < 0 ? ESP_OK : submit_cmd(req, "reboot", body, (size_t)n);
+}
+
+static esp_err_t h_ring(httpd_req_t *req)
+{
+    char body[BODY_MAX];
+    int n = read_json_body(req, body, sizeof(body));
+    return n < 0 ? ESP_OK : submit_cmd(req, "ring", body, (size_t)n);
 }
 
 static const char *s_index;
@@ -228,6 +261,7 @@ static const httpd_uri_t s_uris[] = {
     {.uri = "/api/ota", .method = HTTP_POST, .handler = h_ota_post},
     {.uri = "/api/ota/boot_previous", .method = HTTP_POST, .handler = h_boot_previous},
     {.uri = "/api/reboot", .method = HTTP_POST, .handler = h_reboot},
+    {.uri = "/api/ring", .method = HTTP_POST, .handler = h_ring},
     {.uri = "/api/snapshot", .method = HTTP_GET, .handler = h_snapshot},
 };
 

@@ -22,6 +22,8 @@ static const char *source_str(hh_led_source_t s)
             return "mqtt";
         case HH_LED_SRC_ROS:
             return "ros";
+        case HH_LED_SRC_HTTP:
+            return "http";
         default:
             return "default";
     }

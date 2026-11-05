@@ -20,7 +20,8 @@ typedef enum
 {
     HH_LED_SRC_DEFAULT = 0,
     HH_LED_SRC_MQTT,
-    HH_LED_SRC_ROS
+    HH_LED_SRC_ROS,
+    HH_LED_SRC_HTTP
 } hh_led_source_t;
 
 typedef struct
