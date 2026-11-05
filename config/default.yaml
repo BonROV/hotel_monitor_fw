@@ -1,0 +1,81 @@
+# Herc Hotel rev-c housekeeping firmware: embedded default configuration (schema 2).
+# Layering: this file -> build-time site overlay (config/<site>.yaml) -> NVS overlay set via the web UI / API.
+# Overlays set only the keys they change. Unknown keys and out-of-range values are errors.
+# Only values that differ between sites or vehicles are here. Topic names, publish rates, ADC ranges,
+# timeouts, LED defaults and OTA policy are fixed in firmware (hh_config_apply_fixed, docs/DESIGN.md section 3).
+schema_version: 2
+
+device:
+  name: auto                          # auto => hotel_<last 3 MAC bytes hex>; [a-z][a-z0-9_]{0,31}
+  namespace: auto                     # auto => /<device.name>; e.g. /herc/main_bottle. MQTT root = same without '/'
+
+network:
+  mode: dhcp                          # dhcp | static
+  hostname: auto                      # auto => device.name with '_' -> '-'
+  static:
+    ip: 0.0.0.0
+    netmask: 255.255.255.0
+    gateway: 0.0.0.0
+    dns: 0.0.0.0
+
+time:
+  sntp:
+    enabled: true
+    server: 10.1.70.10                # TBD: field NTP source
+
+transports:
+  mqtt:
+    enabled: true
+    uri: mqtt://10.1.70.53:1883       # mqtt://<ipv4>:<port> only
+    username: ""
+    password: ""
+  zenoh:
+    enabled: true
+    locator: tcp/10.1.70.10:7447      # tcp/<ipv4>:<port> of rmw_zenohd
+    domain_id: 0                      # 0..232
+
+# Fixed hardware map: j1 = 0x48 AIN0, j2 = 0x49 AIN0-3 (ch3 = J2 pins 4+5), j3 = 0x4A AIN0-1, j4 = 0x4B AIN0-3.
+# j3 and j4 ADCs are powered from the 24 V on J3.4 / J4.6 and report absent without it.
+analog_ports:
+  j1_analog: {enabled: true}          # J1.3/4: current into 2.7 kOhm
+  j2_analog: {enabled: true}          # 560 kOhm pull-up to LEAK_VDD; source of the leak channels
+  j3_analog: {enabled: true}          # 250 Ohm shunts, 4-20 mA => 1-5 V
+  j4_analog: {enabled: true}          # direct 0-5 V
+
+leak:                                 # topic `leak` (RawDigitalArray), derived on board from j2_analog volts
+  enabled: true
+  wet_below_v: 3.2                    # 0.1..5.5  NOT safety-qualified
+  dry_above_v: 3.5                    # > wet_below_v + 0.05
+  debounce_samples: 3                 # 1..10 consecutive samples at 10 Hz (debounce time <= 1 s)
+
+env:                                  # on-board BME688 at 0x77: temperature, humidity, pressure, gas
+  enabled: true
+
+serial_j5:                            # RX-only UART1 on GPIO22 (isolated 5 V TTL)
+  enabled: true
+  baud: 115200                        # 1200..921600
+  data_bits: 8                        # 5..8
+  parity: none                        # none | even | odd
+  stop_bits: 1                        # 1 | 2
+  framing:
+    mode: delimiter                   # delimiter | idle_gap | fixed_length
+    delimiters: [0x0D, 0x0A, 0x00]    # 1..4 bytes, any of which ends a frame (delimiter mode)
+    idle_gap_ms: 5                    # 1..1000; idle_gap mode; in delimiter mode a partial frame is dropped after this
+    fixed_length: 16                  # 1..256 (fixed_length mode)
+  parser: bender                      # none | bender: decode Bender BGF frames on board (topics bender/resistance, bender/fault,
+                                      # MQTT bender/chN/state); the raw frame is published on j5_serial either way
+
+ring_led:                             # J6 GPIO3, SK6812 GRBW
+  enabled: true
+  count: 12                           # 1..64 (bench ring has 12; schematic says 18)
+  commands_enabled: true              # accept cmd/ring over MQTT, ROS and HTTP
+  command_timeout_s: 600              # 1..86400; a command reverts to the default pattern after this
+
+nav_leds:                             # J7 GPIO25 port / GPIO26 stbd. No command path.
+  enabled: true
+
+camera:
+  enabled: true
+
+web:
+  enabled: true                       # HTTP on port 80: dashboard, /api/*, camera snapshot

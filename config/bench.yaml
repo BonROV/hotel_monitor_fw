@@ -1,0 +1,11 @@
+# Bench overlay: isolated LAN, broker/DHCP/router/NTP all on the Mac at 192.168.65.108.
+device:
+  namespace: /herc/hotel              # ROS namespace; MQTT root herc/hotel
+transports:
+  mqtt:
+    uri: mqtt://192.168.65.108:1883
+  zenoh:
+    locator: tcp/192.168.65.108:7447
+time:
+  sntp:
+    server: 192.168.65.108

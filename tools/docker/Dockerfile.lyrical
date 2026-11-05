@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# ROS 2 Lyrical + rmw_zenoh test harness for the hotel firmware (arm64 host, colima).
+#
+#   router service : ros2 run rmw_zenoh_cpp rmw_zenohd            (tcp 7447 published on the Mac)
+#   ros service    : ros2 CLI checks, Pico-ROS type generation, golden CDR generation
+#
+# io_interfaces is built from the read-only oet_ws checkout passed as the named build context
+# `roship_interfaces` (compose.yaml: additional_contexts). Nothing in oet_ws is modified.
+FROM ros:lyrical-ros-base-resolute
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+        ros-lyrical-rmw-zenoh-cpp \
+        git ca-certificates \
+        python3-lark python3-empy python3-catkin-pkg python3-importlib-metadata \
+ && rm -rf /var/lib/apt/lists/*
+
+# The Pico-ROS type generator (tools/type-gen, with its rosidl submodule) is not baked in: it runs from the
+# firmware's Pico-ROS submodule, mounted at /fw/third_party/picoros/upstream (see gen_types_inner.sh).
+
+# io_interfaces (msg + srv) exactly as oet_ws builds it, so the hash check compares against real colcon output.
+COPY --from=roship_interfaces io_interfaces /ws/src/io_interfaces
+RUN . /opt/ros/lyrical/setup.sh && cd /ws \
+ && colcon build --packages-select io_interfaces --cmake-args -DBUILD_TESTING=OFF \
+ && rm -rf /ws/build /ws/log
+
+COPY entrypoint.sh /hh_entrypoint.sh
+RUN chmod +x /hh_entrypoint.sh
+ENV RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ENTRYPOINT ["/hh_entrypoint.sh"]
+CMD ["bash"]

@@ -1,0 +1,9 @@
+build*/
+build-host/
+managed_components/
+sdkconfig
+sdkconfig.old
+dependencies.lock.old
+__pycache__/
+*.pyc
+.DS_Store

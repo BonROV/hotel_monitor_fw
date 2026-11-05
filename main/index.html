@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hotel board</title>
+<style>
+:root{--bg:#121417;--fg:#e8e8e8;--mut:#9aa0a6;--card:#1c2026;--ok:#6cc070;--warn:#e0b040;--bad:#e06060;--acc:#4ea1ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:10px 14px;background:#0d0f12;border-bottom:1px solid #2a2f36;flex-wrap:wrap}
+header h1{font-size:16px;margin:0 8px 0 0}header .id{color:var(--mut);font-family:ui-monospace,monospace}
+nav button{background:none;border:1px solid #2a2f36;color:var(--fg);padding:6px 12px;border-radius:6px;cursor:pointer}
+nav button.on{border-color:var(--acc);color:var(--acc)}
+.banner{background:#4a3a10;color:#ffe08a;padding:6px 14px;font-size:13px}
+main{padding:14px;max-width:1200px;margin:auto}section{display:none}section.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid #2a2f36;border-radius:8px;padding:12px}
+.card h2{font-size:13px;color:var(--mut);margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;font-family:ui-monospace,monospace;font-size:13px}
+td,th{padding:3px 6px;text-align:right;border-bottom:1px solid #262b31}th{color:var(--mut);font-weight:normal}td:first-child,th:first-child{text-align:left}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+textarea{width:100%;min-height:360px;background:#0d0f12;color:var(--fg);border:1px solid #2a2f36;border-radius:6px;font:13px ui-monospace,monospace;padding:8px}
+input[type=text]{width:100%;background:#0d0f12;color:var(--fg);border:1px solid #2a2f36;border-radius:6px;padding:7px;font-family:ui-monospace,monospace}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button.act{background:var(--acc);color:#000;border:0;padding:7px 12px;border-radius:6px;cursor:pointer}
+button.act.danger{background:var(--bad)}button.act.plain{background:#2a2f36;color:var(--fg)}
+pre{background:#0d0f12;border:1px solid #2a2f36;border-radius:6px;padding:8px;overflow:auto;font-size:12px;white-space:pre-wrap}
+img.cam{width:100%;background:#000;border-radius:6px}.mut{color:var(--mut)}
+</style>
+</head>
+<body>
+<header><h1>Hotel board</h1><span class="id" id="ident">…</span>
+<nav><button data-tab="dash" class="on">Dashboard</button><button data-tab="cam">Camera</button><button data-tab="ota">OTA</button></nav>
+<span class="mut" id="clock"></span></header>
+<div class="banner">No authentication: anyone on this network can read, command or reflash the board (trusted-network assumption, see DESIGN.md).</div>
+<main>
+<section id="dash" class="on">
+ <div class="grid">
+  <div class="card"><h2>Status</h2><table id="status"></table></div>
+  <div class="card"><h2>Health</h2><table id="health"></table></div>
+  <div class="card" style="grid-column:1/-1"><h2>Analog channels (raw, uncalibrated)</h2><table id="analog"><thead><tr><th>port/ch</th><th>status</th><th>raw</th><th>volts</th><th>scale</th><th>seq</th></tr></thead><tbody></tbody></table></div>
+  <div class="card"><h2>Leak (J2)</h2><table id="leak"></table></div>
+  <div class="card"><h2>Env (BME688)</h2><table id="env"></table></div>
+  <div class="card"><h2>Bender (J5)</h2><table id="bender"></table></div>
+  <div class="card"><h2>LEDs</h2><table id="leds"></table><div class="row"><button class="act plain" id="ringoff">Ring: default</button><button class="act plain" id="ringwhite">Ring: white 20 s</button></div></div>
+ </div>
+</section>
+<section id="cam">
+ <div class="row"><button class="act" id="camtoggle">Start polling</button><span class="mut" id="camstat"></span></div>
+ <img class="cam" id="camimg" alt="snapshot">
+</section>
+<section id="ota">
+ <pre id="otastat"></pre>
+ <div class="row"><input type="text" id="otaurl" placeholder="http://host:port/herc_hotel_fw.bin"><button class="act" id="otastart">Update from URL</button></div>
+ <div class="row"><button class="act plain" id="otaprev">Boot previous image</button><button class="act danger" id="reboot">Reboot</button></div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const J=(u,o)=>fetch(u,o).then(async r=>{const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}return{ok:r.ok,status:r.status,text:t,json:j,h:r.headers}});
+const post=(u,b,ct='application/json')=>J(u,{method:'POST',headers:{'Content-Type':ct},body:b});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.tab));if(b.dataset.tab==='cfg')loadStored();if(b.dataset.tab==='ota')loadOta();});
+const row=(k,v,c='')=>`<tr><td>${k}</td><td class="${c}">${v}</td></tr>`;
+const cls=s=>s==='ok'?'ok':(s==='absent'||s==='disabled')?'mut':'bad';
+async function tick(){
+ const st=await J('/api/status');if(!st.json)return;const b=st.json.boot,h=st.json.health;
+ $('#ident').textContent=`${b.namespace}  ${b.fw_version}  ${b.ip}`;
+ $('#status').innerHTML=row('firmware',b.fw_version)+row('partition',`${b.partition} (${b.ota_state})`)+row('self-test',b.self_test,b.self_test==='pass'?'ok':'warn')+row('config',`${b.config.source}/${b.config.state} gen ${b.config.generation}`)+row('reset reason',b.reset_reason)+row('mqtt root',b.mqtt_root);
+ $('#health').innerHTML=row('uptime',h.uptime_s+' s')+row('internal heap free/min',`${h.heap.internal_free} / ${h.heap.internal_min}`)+row('mqtt',h.mqtt.connected?'connected':'down',h.mqtt.connected?'ok':'bad')+row('zenoh',h.zenoh.state,h.zenoh.state==='up'?'ok':'warn')+row('sntp',h.sntp.synced?'synced':'unsynced',h.sntp.synced?'ok':'warn')+row('sweep avg/max ms',`${(h.sampler.sweep_ms_avg_x10/10).toFixed(1)} / ${h.sampler.sweep_ms_max}`)+row('overruns / bus errors',`${h.sampler.overruns} / ${h.sampler.bus_errors}`)+row('i2c found',h.i2c.found||'—')+row('camera',h.camera.ready?'ready':'not ready',h.camera.ready?'ok':'mut')+row('serial frames / drops',`${h.serial.frames} / ${h.serial.overflow_drops+h.serial.ring_drops+h.serial.dropped_overlong}`);
+ const sn=await J('/api/snapshot');if(!sn.json)return;const d=sn.json;let rows='';
+ for(const [port,chs] of Object.entries(d.analog))for(const [ch,v] of Object.entries(chs))rows+=`<tr><td>${port}/${ch}</td><td class="${cls(v.status)}">${v.status}</td><td>${v.raw??'—'}</td><td>${v.volts==null?'—':v.volts.toFixed(5)}</td><td>${v.scale}</td><td>${v.seq}</td></tr>`;
+ $('#analog tbody').innerHTML=rows;
+ $('#leak').innerHTML=Object.entries(d.leak).map(([k,v])=>row(k,`${v.label}${v.volts==null?'':' ('+v.volts.toFixed(3)+' V)'} wet_events=${v.wet_events}`,v.label==='dry'?'ok':v.label==='wet'?'bad':'warn')).join('');
+ const a=d.env;$('#env').innerHTML=a.valid?row('temperature',a.temperature_c.toFixed(2)+' °C')+row('humidity',(a.relative_humidity*100).toFixed(1)+' %')+row('pressure',(a.pressure_pa/100).toFixed(1)+' hPa')+row('gas',a.gas_ohm==null?'—':a.gas_ohm.toFixed(0)+' Ω'):row('env','invalid','warn');
+ $('#bender').innerHTML=d.bender?Object.entries(d.bender).map(([k,v])=>row(k,v.valid?`${v.resistance_kohm} kΩ${v.fault?' FAULT':''}`:'no data',v.valid?(v.fault?'bad':'ok'):'warn')).join(''):row('parser','off','mut');
+ $('#clock').textContent=new Date().toLocaleTimeString();
+}
+$('#ringoff').onclick=()=>fetch('/api/snapshot');  // placeholder refresh; ring commands go via MQTT/ROS
+$('#ringwhite').onclick=()=>alert('Ring commands are accepted over MQTT (cmd/ring) and ROS (cmd/ring ColorRGBA); see DESIGN.md.');
+$('#leds').innerHTML=row('ring','commanded via MQTT/ROS; state on state/ring')+row('nav','default blink, state on state/nav_leds');
+let camTimer=null;$('#camtoggle').onclick=()=>{if(camTimer){clearInterval(camTimer);camTimer=null;$('#camtoggle').textContent='Start polling';return}const load=()=>{const t=performance.now();$('#camimg').src='/snapshot.jpg?t='+Date.now();$('#camimg').onload=()=>$('#camstat').textContent=`${Math.round(performance.now()-t)} ms`;};load();camTimer=setInterval(load,1000);$('#camtoggle').textContent='Stop polling'};
+async function loadOta(){const r=await J('/api/ota');$('#otastat').textContent=r.json?JSON.stringify(r.json,null,1):r.text}
+$('#otastart').onclick=async()=>{const u=$('#otaurl').value.trim();if(!u)return;$('#otastat').textContent=(await post('/api/ota',JSON.stringify({url:u}))).text;setTimeout(loadOta,1500)};
+$('#otaprev').onclick=async()=>{if(confirm('Boot the other image slot?'))$('#otastat').textContent=(await post('/api/ota/boot_previous','{}')).text};
+$('#reboot').onclick=async()=>{if(confirm('Reboot the board?'))$('#otastat').textContent=(await post('/api/reboot','{"reboot":true}')).text};
+tick();setInterval(tick,1000);
+</script>
+</body>
+</html>

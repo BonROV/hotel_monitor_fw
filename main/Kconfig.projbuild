@@ -1,0 +1,16 @@
+menu "Herc Hotel firmware"
+
+    config EXAMPLE_CAMERA_VIDEO_BUFFER_NUMBER
+        int "Camera video buffer number"
+        default 2
+
+    config EXAMPLE_JPEG_COMPRESSION_QUALITY
+        int "JPEG compression quality"
+        default 95
+        range 1 100
+
+    config HH_TEST_FORCE_SELFTEST_FAIL
+        bool "TEST ONLY: force the boot self-test to fail (exercises OTA rollback)"
+        default n
+
+endmenu

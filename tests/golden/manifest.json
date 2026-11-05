@@ -1,0 +1,38 @@
+{
+  "color_rgba": {
+    "fields": "std_msgs.msg.ColorRGBA(r=0.0, g=0.0, b=0.0, a=0.2)",
+    "hex": "00010000000000000000000000000000cdcc4c3e",
+    "length": 20,
+    "type": "std_msgs/msg/ColorRGBA"
+  },
+  "diagnostic_array": {
+    "fields": "diagnostic_msgs.msg.DiagnosticArray(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1700000000, nanosec=500000000), frame_id=''), status=[diagnostic_msgs.msg.DiagnosticStatus(level=b'\\x00', name='hotel_e19347: adc 0x48', message='ok', hardware_id='hotel_e19347', values=[diagnostic_msgs.msg.KeyValue(key='present', value='true')])])",
+    "hex": "0001000000f153650065cd1d0100000000000000010000000000000017000000686f74656c5f6531393334373a2061646320307834380000030000006f6b00000d000000686f74656c5f65313933343700000000010000000800000070726573656e7400050000007472756500",
+    "length": 109,
+    "type": "diagnostic_msgs/msg/DiagnosticArray"
+  },
+  "raw_analog_array": {
+    "fields": "io_interfaces.msg.RawAnalogArray(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1700000000, nanosec=500000000), frame_id=''), analogs=[io_interfaces.msg.RawAnalog(channel_id=0, type=0, scale=6.144, proportional_value=0.1627807), io_interfaces.msg.RawAnalog(channel_id=3, type=0, scale=6.144, proportional_value=-0.00012207)])",
+    "hex": "0001000000f153650065cd1d0100000000673a3a020000000000000000416e61a69bc440fcaf263e03000000005f632ea69bc440d5ffffb8",
+    "length": 56,
+    "type": "io_interfaces/msg/RawAnalogArray"
+  },
+  "raw_digital_array": {
+    "fields": "io_interfaces.msg.RawDigitalArray(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1700000000, nanosec=500000000), frame_id=''), digitals=[io_interfaces.msg.RawDigital(channel_id=0, state=True), io_interfaces.msg.RawDigital(channel_id=1, state=False)])",
+    "hex": "0001000000f153650065cd1d0100000000000000020000000000000001ffffb80100000000",
+    "length": 37,
+    "type": "io_interfaces/msg/RawDigitalArray"
+  },
+  "raw_packet": {
+    "fields": "io_interfaces.msg.RawPacket(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1700000000, nanosec=500000000), frame_id=''), data=[b'B', b'G', b'F', b'\\r', b'\\n'])",
+    "hex": "0001000000f153650065cd1d0100000000673a3a050000004247460d0a",
+    "length": 29,
+    "type": "io_interfaces/msg/RawPacket"
+  },
+  "temperature": {
+    "fields": "sensor_msgs.msg.Temperature(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1700000000, nanosec=500000000), frame_id=''), temperature=29.41, variance=0.0)",
+    "hex": "0001000000f153650065cd1d0100000000012c0d295c8fc2f5683d400000000000000000",
+    "length": 36,
+    "type": "sensor_msgs/msg/Temperature"
+  }
+}

@@ -1,0 +1,29 @@
+# Trimmed from the esp-video example component (2026-11-02): only the MIPI-CSI camera on the
+# ESP32-P4-Nano (OV5647 on the Nano's CSI connector) with the hardware JPEG encoder. The DVP, SPI and
+# USB-UVC paths and the board selection menu are gone; their code stays #if'd out in the sources.
+menu "Camera (MIPI-CSI)"
+
+    config EXAMPLE_ENABLE_MIPI_CSI_CAM_SENSOR
+        bool "Enable the MIPI-CSI camera sensor"
+        default y
+
+    config EXAMPLE_MIPI_CSI_SCCB_I2C_PORT
+        int "SCCB (I2C) port for the sensor"
+        default 0
+        range 0 2
+
+    config EXAMPLE_MIPI_CSI_SCCB_I2C_FREQ
+        int "SCCB (I2C) frequency in Hz"
+        default 100000
+        range 100000 400000
+
+    config EXAMPLE_MIPI_CSI_VIDEO_DEVICE_DONT_INIT_LDO
+        bool "Application initialises the MIPI LDO itself"
+        default n
+
+    config EXAMPLE_SELECT_JPEG_HW_DRIVER
+        bool "Hardware JPEG encoder"
+        default y
+        depends on SOC_JPEG_CODEC_SUPPORTED
+
+endmenu

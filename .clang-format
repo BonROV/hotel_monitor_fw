@@ -1,0 +1,17 @@
+# BARR-C:2018 flavoured: Allman braces, 4-space indent, 100 columns.
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 100
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+PointerAlignment: Right
+AlignConsecutiveMacros: true
+IndentCaseLabels: true
+SortIncludes: false
+IncludeBlocks: Preserve

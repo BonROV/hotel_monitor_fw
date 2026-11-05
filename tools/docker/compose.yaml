@@ -1,0 +1,48 @@
+# Lyrical + rmw_zenoh harness. Run from anywhere:
+#   docker compose -f tools/docker/compose.yaml build
+#   docker compose -f tools/docker/compose.yaml up -d router
+#   docker compose -f tools/docker/compose.yaml run --rm ros ros2 topic list -t
+#
+# Homebrew's docker-compose/docker-buildx are CLI plugins; if `docker compose` is unknown, use
+# `docker-compose` directly or add /opt/homebrew/lib/docker/cli-plugins to cliPluginsExtraDirs.
+#
+# OET_WS may be exported to point at a different oet_ws checkout. It is only ever read.
+name: hh_lyrical
+
+x-image: &image hh-lyrical:local
+
+services:
+  router:
+    image: *image
+    build:
+      context: .
+      dockerfile: Dockerfile.lyrical
+      additional_contexts:
+        roship_interfaces: ${OET_WS:-/Users/jakebonney/Documents/Projects/OET/oet_ws}/src/roship_interfaces
+    command: ros2 run rmw_zenoh_cpp rmw_zenohd
+    # rmw_zenohd listens on tcp/[::]:7447. Published on all host interfaces: colima's dockerd runs inside the
+    # VM, so a host-IP binding like "192.168.65.108:7447:7447" fails with "cannot assign requested address";
+    # the 0.0.0.0 forward is reachable on the bench LAN as tcp/192.168.65.108:7447 (verified with curl against
+    # a test container). macOS will ask to allow incoming connections for colima/lima the first time.
+    ports:
+      - "7447:7447"
+    environment:
+      RMW_IMPLEMENTATION: rmw_zenoh_cpp
+      RUST_LOG: ${RUST_LOG:-zenoh=info}
+    restart: unless-stopped
+
+  ros:
+    image: *image
+    depends_on:
+      - router
+    environment:
+      RMW_IMPLEMENTATION: rmw_zenoh_cpp
+      ZENOH_CONFIG_OVERRIDE: 'mode="client";connect/endpoints=["tcp/router:7447"]'
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+    volumes:
+      # firmware repo (generated header, golden CDR files are written here by tools/gen_ros_types.sh)
+      - ../..:/fw
+      # oet_ws interface sources, read-only: staged msg subsets are copied out of here
+      - ${OET_WS:-/Users/jakebonney/Documents/Projects/OET/oet_ws}/src/roship_interfaces:/mnt/roship_interfaces:ro
+    working_dir: /fw
+    command: sleep infinity
