@@ -15,7 +15,7 @@ It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 
 | `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `nautilus.yaml`) |
 | `tests/` | host unit tests and golden CDR files |
 | `tools/` | `env.sh`, `check.sh`, ROS type generation and the Lyrical/rmw_zenohd container, soak and acceptance drivers |
-| `docs/` | `DESIGN.md` (hardware, configuration, interfaces, timing, test evidence), `ROS_TRANSPORT.md` (ROS stack provenance and internals), `TOPSIDE_CHANGES.md` |
+| `docs/` | `DESIGN.md` (hardware, configuration, interfaces, timing, test evidence), `ROS_TRANSPORT.md` (ROS stack provenance and internals), `TOPSIDE_CHANGES.md`, `EMBEDDED_FIRMWARE_GUIDELINES.md` and `MQTT_CONTRACTS.md` (engineering rules; agent entry point is `AGENTS.md` at the root) |
 
 ## Build and test
 
