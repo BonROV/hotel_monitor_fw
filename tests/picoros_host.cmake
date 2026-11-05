@@ -1,6 +1,7 @@
-# Host-side Micro-CDR and picoserdes, built from the Pico-ROS submodule (third_party/picoros/upstream) so the
-# host tests encode with exactly the code the firmware ships. zenoh-pico is never built on the host.
-set(HH_PICOROS "${HH_ROOT}/third_party/picoros/upstream")
+# Host-side Micro-CDR and picoserdes, built from the Pico-ROS checkout nested in the picoros-espidf-component
+# submodule (third_party/picoros/picoros) so the host tests encode with exactly the code the firmware ships.
+# zenoh-pico is never built on the host.
+set(HH_PICOROS "${HH_ROOT}/third_party/picoros/picoros")
 if(NOT EXISTS "${HH_PICOROS}/src/picoserdes.c" OR NOT EXISTS "${HH_PICOROS}/thirdparty/Micro-CDR/CMakeLists.txt")
     message(FATAL_ERROR "Pico-ROS submodule missing: run `git submodule update --init --recursive`")
 endif()

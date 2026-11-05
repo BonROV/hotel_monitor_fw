@@ -17,7 +17,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # The Pico-ROS type generator (tools/type-gen, with its rosidl submodule) is not baked in: it runs from the
-# firmware's Pico-ROS submodule, mounted at /fw/third_party/picoros/upstream (see gen_types_inner.sh).
+# firmware's Pico-ROS checkout, mounted at /fw/third_party/picoros/picoros (see gen_types_inner.sh).
 
 # io_interfaces (msg + srv) exactly as oet_ws builds it, so the hash check compares against real colcon output.
 COPY --from=roship_interfaces io_interfaces /ws/src/io_interfaces

@@ -11,7 +11,7 @@ It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 
 | `main/` | boot sequence, Kconfig, embedded web page (`index.html`) |
 | `app/` | portable logic and the ADS1115 driver: no SDK headers, host-tested |
 | `bsp/` | ESP-IDF side: board pins, tasks, MQTT, zenoh, HTTP, OTA, camera |
-| `third_party/` | vendored code and the Pico-ROS submodule (`picoros/upstream`: Pico-ROS + zenoh-pico + Micro-CDR), with `VENDOR.md` (sources, pins, licences) |
+| `third_party/` | vendored code and the ROS stack submodule (`picoros`: the picoros-espidf-component, which nests Pico-ROS + zenoh-pico + Micro-CDR), with `VENDOR.md` (sources, pins, licences) |
 | `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `nautilus.yaml`) |
 | `tests/` | host unit tests and golden CDR files |
 | `tools/` | environment, `check.sh`, ROS type generation, ROS container, acceptance driver |
@@ -21,7 +21,7 @@ It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 
 
 ESP-IDF v5.5.1 at `~/esp/esp-idf-v5.5.1` (`./install.sh esp32p4`, Python 3.12). Host tests need `cmake`,
 `ninja` and `clang-format`. The ROS 2 harness under `tools/docker/` needs colima + docker. The ROS stack is a
-git submodule with nested submodules: clone with `--recurse-submodules --shallow-submodules`, or run
+git submodule with two more levels of nested submodules: clone with `--recurse-submodules --shallow-submodules`, or run
 `git submodule update --init --recursive` in an existing checkout (the build stops with that message otherwise).
 
 ```sh

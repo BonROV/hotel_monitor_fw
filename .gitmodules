@@ -1,5 +1,4 @@
-[submodule "third_party/picoros/upstream"]
-	path = third_party/picoros/upstream
-	url = https://github.com/BonROV/Pico-ROS-software.git
+[submodule "third_party/picoros"]
+	path = third_party/picoros
+	url = https://github.com/BonROV/picoros-espidf-component.git
 	branch = integration/esp-idf
-	shallow = true

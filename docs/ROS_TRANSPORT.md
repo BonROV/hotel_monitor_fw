@@ -1,33 +1,39 @@
 # ROS 2 transport: Pico-ROS on zenoh-pico (Phase 5)
 
-Status 2026-11-04: Pico-ROS, zenoh-pico and Micro-CDR come from one git submodule of the BonROV Pico-ROS fork
+Status 2026-11-05: Pico-ROS, zenoh-pico and Micro-CDR come from one git submodule, the picoros-espidf-component
 (section 1); the transport (`bsp/bsp_zenoh.c`, `app/ros_encode.c`, `app/cdr_cmd.c`) has run on the bench since
 2026-10-28 and through the 13.3 h soak of 2026-11-03 (DESIGN.md §6).
 
 ## 1. Where the stack comes from
 
-The ROS stack is one git submodule, `third_party/picoros/upstream` = github.com/BonROV/Pico-ROS-software
-(our fork of Pico-ROS; pins in `third_party/VENDOR.md`, exact SHAs from `git submodule status --recursive`).
-It carries zenoh-pico and Micro-CDR as nested submodules and ships `components/picoros`, an ESP-IDF component
-that builds all three from the tree. Nothing ROS-related is copied into this repository and nothing is edited
-here; the firmware only sets CMake variables for the component (type header, zenoh-pico feature flags, log
-level) in the top-level `CMakeLists.txt`. The host tests build picoserdes and Micro-CDR from the same submodule
-(`tests/picoros_host.cmake`); zenoh-pico is never built on the host.
+The ROS stack is one git submodule, `third_party/picoros` = github.com/BonROV/picoros-espidf-component (our
+fork of github.com/Pico-ROS/picoros-espidf-component). Its repository root is the ESP-IDF component `picoros`;
+it nests Pico-ROS (`picoros/`, = Pico-ROS-software) which nests zenoh-pico, Micro-CDR and rosidl. The component
+builds all three from the tree and generates zenoh-pico's `config.h` from the feature flags we pass. Nothing
+ROS-related is copied into this repository and nothing is edited here; the firmware only sets CMake variables
+for the component (type header, zenoh-pico feature flags, log level) in the top-level `CMakeLists.txt`. The
+host tests build picoserdes and Micro-CDR from `third_party/picoros/picoros` (`tests/picoros_host.cmake`);
+zenoh-pico is never built on the host. Pins: `third_party/VENDOR.md`, exact SHAs from
+`git submodule status --recursive`.
 
-Why a fork rather than upstream Pico-ROS directly:
+Why BonROV branches rather than upstream directly (all content is submitted upstream; the branches only exist
+until it merges):
 
-* zenoh-pico: Pico-ROS pins a `g4sp3r/zenoh-pico` fork (SSH URL, 1.9.0 based) whose ESP-IDF TCP port ignores
-  the socket timeout, so the executor blocks in `recv()` and the router expires the session every lease
-  period (Pico-ROS issue #23). The fork pins github.com/BonROV/zenoh-pico `bonrov/1.10.2-espidf` = tag 1.10.2
-  plus three fixes, all submitted upstream: eclipse-zenoh/zenoh-pico #1361 (TCP socket timeouts, bounded
-  connect), #1362 (bounded reopen retry, no zero-tick sleeps), #1363 (64-bit executor wake-up arithmetic).
-* Pico-ROS: the fork master is upstream 0.3.0 (b739fc7) plus the ESP-IDF component (Pico-ROS PR #28) and an
-  optional `executor_task_attributes` field in `picoros_interface_t` (Pico-ROS PR, see §3). Every fork change
-  is written for upstream and submitted there; the fork carries no firmware-specific code.
+* picoros-espidf-component `integration/esp-idf` = the upstream PR Pico-ROS/picoros-espidf-component#4
+  (component built from the submodule, generated zenoh-pico config, `PICOROS_*` variables; it replaced our
+  Pico-ROS-software PR #28 at the maintainer's request) plus one commit pointing `picoros` at the branch below.
+* Pico-ROS-software `integration/zenoh-fixes` = upstream master 36c9879 (which already contains our merged
+  PRs #25, #26, #27 and #29 `executor_task_attributes`, see §3) plus one commit pointing `thirdparty/zenoh-pico`
+  at github.com/BonROV/zenoh-pico `bonrov/1.10.2-espidf`.
+* zenoh-pico: upstream Pico-ROS pins a `g4sp3r/zenoh-pico` 1.9.0-based tree whose ESP-IDF TCP port ignores the
+  socket timeout, so the executor blocks in `recv()` and the router expires the session every lease period
+  (Pico-ROS issue #23); it also lacks `Z_RUNTIME_IDLE_READ_TASK_SLEEP`. `bonrov/1.10.2-espidf` = tag 1.10.2 plus
+  three fixes, all open upstream: eclipse-zenoh/zenoh-pico #1361 (TCP socket timeouts, bounded connect), #1362
+  (bounded reopen retry, no zero-tick sleeps), #1363 (64-bit executor wake-up arithmetic).
 
-Rule: changes to Pico-ROS or zenoh-pico are made on the fork as upstream-quality PR branches, merged to the
-fork's master and then pinned here by bumping the submodule. Never rebase or delete a fork branch that a
-firmware commit pins.
+Rule: changes to Pico-ROS, the component or zenoh-pico are made on the forks as upstream-quality PR branches;
+the `integration/*` branches only re-point submodules. Never rebase or delete a fork branch that a firmware
+commit pins.
 
 ## 2. zenoh-pico fixes on the fork (upstream PRs #1361, #1362, #1363)
 
@@ -148,12 +154,14 @@ docker compose -f tools/docker/compose.yaml run --rm --no-deps ros python3 tools
 ```
 
 Changing the zenoh-pico feature set: edit `PICOROS_ZENOH_CMAKE_ARGS` in the top-level `CMakeLists.txt` and
-rebuild; the generated header is `build/zenoh_pico_config/include/zenoh-pico/config.h`. Bumping the stack:
-merge the change on the fork's master (upstream-quality PR first), push it, then
-`git -C third_party/picoros/upstream fetch origin && git -C third_party/picoros/upstream checkout <sha>`,
+rebuild; the generated header is `build/zenoh_pico_config/include/zenoh-pico/config.h`. Bumping the stack: land the
+change upstream (or on the fork's `integration/*` branch while the upstream PR is open), then
+`git -C third_party/picoros fetch origin && git -C third_party/picoros checkout <sha>`,
 `git submodule update --init --recursive`, `tools/check.sh`, `tools/gen_ros_types.sh` (the header banner
-records the pin), and commit the gitlink with the firmware change. A zenoh-pico bump happens inside the fork
-(its `thirdparty/zenoh-pico` pointer), never here.
+records the Pico-ROS pin), and commit the gitlink with the firmware change. A Pico-ROS or zenoh-pico bump
+happens one or two levels down (the component's `picoros` pointer, Pico-ROS's `thirdparty/zenoh-pico`
+pointer), never here. Once PR #4 and the zenoh-pico fixes are merged upstream, point the submodule at
+upstream Pico-ROS/picoros-espidf-component and retire the two `integration/*` branches.
 
 ## 7. Docker harness (Lyrical + rmw_zenoh)
 
@@ -196,9 +204,9 @@ std_msgs/msg/ColorRGBA '{a: 0.2}'` in one `ros` container; `ros2 topic list -t`,
   pending. Nothing is edited here any more: fixes go to the fork as upstream PRs and the submodule is bumped.
   The firmware pins a SHA, so the fork branches it pins must never be rebased or deleted.
 * **zenoh-pico fixes on the fork.** eclipse-zenoh/zenoh-pico #1361/#1362/#1363 are open; until they land a
-  zenoh-pico bump means rebasing `bonrov/1.10.2-espidf` on the fork. The connect bound equals
+  zenoh-pico bump means rebasing `bonrov/1.10.2-espidf` on the fork and re-pointing `integration/zenoh-fixes`. The connect bound equals
   `Z_CONFIG_SOCKET_TIMEOUT` (100 ms).
-* **Submodules.** Three nested submodules (zenoh-pico, Micro-CDR, rosidl); a checkout without
+* **Submodules.** Three levels of nesting (component → Pico-ROS → zenoh-pico, Micro-CDR, rosidl); a checkout without
   `--recurse-submodules` fails at configure time with an explicit message. `tools/gen_ros_types.sh` needs the
   rosidl submodule too.
 * **Lease.** 60000 ms / factor 2 is compile-time and asserted in `bsp_zenoh.c`; a router with a shorter lease

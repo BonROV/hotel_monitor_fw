@@ -9,11 +9,12 @@ set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/bsp"
     "${CMAKE_CURRENT_LIST_DIR}/third_party")
 
-# ROS stack: Pico-ROS, zenoh-pico and Micro-CDR come from the BonROV Pico-ROS fork as one git submodule and
-# its `components/picoros` ESP-IDF component (see third_party/VENDOR.md and docs/ROS_TRANSPORT.md).
-set(HH_PICOROS "${CMAKE_CURRENT_LIST_DIR}/third_party/picoros/upstream")
-if(NOT EXISTS "${HH_PICOROS}/components/picoros/CMakeLists.txt"
-   OR NOT EXISTS "${HH_PICOROS}/thirdparty/zenoh-pico/CMakeLists.txt")
+# ROS stack: Pico-ROS, zenoh-pico and Micro-CDR come from the picoros-espidf-component submodule at
+# third_party/picoros (repository root = the ESP-IDF component `picoros`; see third_party/VENDOR.md and
+# docs/ROS_TRANSPORT.md). IDF finds it through the third_party entry above.
+set(HH_PICOROS "${CMAKE_CURRENT_LIST_DIR}/third_party/picoros")
+if(NOT EXISTS "${HH_PICOROS}/CMakeLists.txt"
+   OR NOT EXISTS "${HH_PICOROS}/picoros/thirdparty/zenoh-pico/CMakeLists.txt")
     message(FATAL_ERROR "Pico-ROS submodule missing: run `git submodule update --init --recursive`")
 endif()
 set(PICOROS_USER_TYPE_FILE "hh_ros_types.h")
@@ -45,7 +46,6 @@ set(PICOROS_ZENOH_CMAKE_ARGS
     -DBATCH_UNICAST_SIZE=2048
     -DFRAG_MAX_SIZE=2048
     -DZ_RUNTIME_IDLE_READ_TASK_SLEEP=20)
-list(APPEND EXTRA_COMPONENT_DIRS "${HH_PICOROS}/components")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 

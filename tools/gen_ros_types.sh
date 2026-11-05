@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate third_party/hh_ros_types/include/hh_ros_types.h and verify every RIHS01 hash.
 #
-# Runs the Pico-ROS type generator (tools/type-gen from the Pico-ROS submodule, third_party/picoros/upstream,
-# including its rosidl submodule) INSIDE the Lyrical container against per-file staged msg subsets, then
+# Runs the Pico-ROS type generator (tools/type-gen from the Pico-ROS checkout nested in the
+# picoros-espidf-component submodule, third_party/picoros/picoros, including its rosidl submodule) INSIDE the Lyrical container against per-file staged msg subsets, then
 # tools/docker/check_hashes.py compares each hash with the type descriptions installed by ROS
 # (/opt/ros/lyrical/share/<pkg>/msg/<Type>.json) and by the colcon build of io_interfaces inside the image.
 #
@@ -16,7 +16,7 @@ if ! docker compose version >/dev/null 2>&1 && command -v docker-compose >/dev/n
 fi
 
 MODE="${1:-}"
-PR="$ROOT/third_party/picoros/upstream"
+PR="$ROOT/third_party/picoros/picoros"
 ROSIDL="$PR/tools/type-gen/rosidl"
 if [ ! -f "$PR/tools/type-gen/generate_type_header.py" ] || [ ! -d "$ROSIDL/rosidl_parser" ]; then
     echo "error: Pico-ROS submodule (or its rosidl submodule) not initialised: git submodule update --init --recursive" >&2
