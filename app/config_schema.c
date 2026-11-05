@@ -494,9 +494,11 @@ void hh_config_apply_fixed(hh_config_t *cfg)
     cfg->web.port = 80;
 
     cfg->ota.n_allowed_url_prefixes = 0; /* any http(s) URL: trusted network */
-    cfg->ota.n_accept_project_names = 2;
-    set_str(cfg->ota.accept_project_names[0], HH_NAME_MAX, "herc_hotel_fw");
-    set_str(cfg->ota.accept_project_names[1], HH_NAME_MAX, "herc_hotel_p4"); /* legacy back-out */
+    cfg->ota.n_accept_project_names = 3;
+    set_str(cfg->ota.accept_project_names[0], HH_NAME_MAX, "hotel_monitor_fw");
+    set_str(cfg->ota.accept_project_names[1], HH_NAME_MAX,
+            "herc_hotel_fw"); /* images built before the rename */
+    set_str(cfg->ota.accept_project_names[2], HH_NAME_MAX, "herc_hotel_p4"); /* legacy back-out */
     cfg->ota.self_test_timeout_s = 120;
     cfg->ota.stable_window_s = 30;
 

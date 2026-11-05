@@ -1,4 +1,4 @@
-# Herc Hotel firmware design
+# Hotel monitor firmware design
 
 Status key: **confirmed** (measured or read from source/PCB), **reported** (from documents), **proposed**, **TBD**.
 
@@ -54,7 +54,7 @@ publish rates (10 Hz ROS, 1 Hz MQTT, 1 Hz env and diagnostics, 10 s state refres
 ±6.144 V at 128 SPS, 100 ms sweep, I2C 100 kHz with a 60 s presence scan, MQTT keep-alive 15 s / publish
 timeout 2 s / reconnect 5 s, zenoh reconnect 5 s, serial frame limit 256 B with delimiters stripped and
 empty frames dropped, Bender channels stale after 5 s without a frame, ring default red blink at brightness 1 with a 255 level cap, nav LEDs 1 s on / 1 s
-off, JPEG quality 95, web port 80, OTA project names `herc_hotel_fw` and `herc_hotel_p4` with a 120 s
+off, JPEG quality 95, web port 80, OTA project names `hotel_monitor_fw`, `herc_hotel_fw` and `herc_hotel_p4` with a 120 s
 self-test and 30 s stable window, BME688 heater 300 °C for 100 ms.
 
 The defaults must set every schema key (host test `test_config_load` asserts completeness). Cross-field

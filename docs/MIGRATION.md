@@ -28,9 +28,15 @@ sha256 `23fc8d20230861906f3760e2e44ba78553f6ad080ee38eecdbd2184e156adaf5`, 1,149
 
 ## Normal update (new firmware already running)
 
+Project rename (2026-11-05): images are now `hotel_monitor_fw.bin` with project name `hotel_monitor_fw`.
+A board running an image built before the rename (project name `herc_hotel_fw`, accepted names
+`herc_hotel_fw` and `herc_hotel_p4`) rejects the new name at the OTA check. Update such a board over USB
+serial once (below), or OTA it first with an image that still carries the old project name and lists
+`hotel_monitor_fw` among `ota.accept_project_names`. Images from this repository accept all three names.
+
 1. `idf.py -DHH_SITE=bench build`
 2. `python3 -m http.server 8070 --bind 192.168.65.108 --directory build`
-3. `mosquitto_pub -h 192.168.65.108 -q 1 -t hotel_e19347/cmd/ota -m '{"url":"http://192.168.65.108:8070/herc_hotel_fw.bin"}'`
+3. `mosquitto_pub -h 192.168.65.108 -q 1 -t hotel_e19347/cmd/ota -m '{"url":"http://192.168.65.108:8070/hotel_monitor_fw.bin"}'`
 4. Watch `mosquitto_sub -h 192.168.65.108 -v -t 'hotel_e19347/status/#'`: `status/ota` progresses,
    then `status/boot` from the new image shows `self_test: pending` and, within ~35 s, `pass`.
 5. Back-out: `mosquitto_pub -q 1 -t hotel_e19347/cmd/ota -m '{"action":"boot_previous"}'` or
@@ -43,7 +49,7 @@ image; the legacy image is only available from the archive above.
 ## First update from the legacy image
 
 1.–2. as above. Confirm `mosquitto_sub -C 1 -t herc-hotel-p4/health` shows `"partition":"ota_0"`.
-3. `mosquitto_pub -h 192.168.65.108 -q 1 -t herc-hotel-p4/cmd/ota -m 'http://192.168.65.108:8070/herc_hotel_fw.bin'`
+3. `mosquitto_pub -h 192.168.65.108 -q 1 -t herc-hotel-p4/cmd/ota -m 'http://192.168.65.108:8070/hotel_monitor_fw.bin'`
 4. Expect `herc-hotel-p4/ota/state` `started` then `success_restarting`, then
    `hotel_e19347/status/online online` and `status/boot` with `partition: ota_1`.
 5. **Archive legacy before any further OTA** (the next OTA overwrites `ota_0`). Done on the bench on
@@ -53,7 +59,7 @@ image; the legacy image is only available from the archive above.
 ## Recovery over USB serial (board unreachable)
 
 Connect the ESP32-P4-Nano's USB-C to the Mac. `ls /dev/cu.*` shows `cu.usbmodem*` (USB-Serial-JTAG)
-or `cu.wchusbserial*`/`cu.usbserial*` (UART bridge). Then, from `firmware/`:
+or `cu.wchusbserial*`/`cu.usbserial*` (UART bridge). Then, from `hotel_monitor_fw/`:
 
 ```sh
 source tools/env.sh
@@ -61,7 +67,7 @@ idf.py -p /dev/cu.XXXX monitor                 # read the panic / boot log, Ctrl
 # Option A: boot the legacy image in ota_0 again (otadata erased -> first OTA slot boots)
 idf.py -p /dev/cu.XXXX erase-otadata
 # Option B: write the fixed firmware into ota_1 only (0x720000) and keep otadata as is
-esptool.py --chip esp32p4 -p /dev/cu.XXXX write_flash 0x720000 build/herc_hotel_fw.bin
+esptool.py --chip esp32p4 -p /dev/cu.XXXX write_flash 0x720000 build/hotel_monitor_fw.bin
 ```
 
 Never use plain `idf.py flash` for recovery: it writes the app to `ota_0` and destroys the legacy

@@ -70,7 +70,7 @@ if(HH_VER_LEN GREATER 31)
     message(FATAL_ERROR "PROJECT_VER '${PROJECT_VER}' is longer than 31 characters")
 endif()
 
-project(herc_hotel_fw)
+project(hotel_monitor_fw)
 
 # Legacy compatibility patch: the locked esp_ipa generator mishandles paths containing spaces.
 execute_process(

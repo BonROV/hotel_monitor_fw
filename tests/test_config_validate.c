@@ -52,8 +52,9 @@ static void test_fixed_values_are_set(void)
     TEST_ASSERT_FALSE(cfg.port[HH_PORT_J1].ch[1].enabled); /* J1 has one channel */
     TEST_ASSERT_EQUAL_STRING("j3_analog", cfg.port[HH_PORT_J3].ros_topic);
     TEST_ASSERT_EQUAL_STRING("ch3", cfg.leak.ch[3].mqtt_name);
-    TEST_ASSERT_EQUAL_UINT(2, cfg.ota.n_accept_project_names);
-    TEST_ASSERT_EQUAL_STRING("herc_hotel_p4", cfg.ota.accept_project_names[1]);
+    TEST_ASSERT_EQUAL_UINT(3, cfg.ota.n_accept_project_names);
+    TEST_ASSERT_EQUAL_STRING("hotel_monitor_fw", cfg.ota.accept_project_names[0]);
+    TEST_ASSERT_EQUAL_STRING("herc_hotel_p4", cfg.ota.accept_project_names[2]);
     TEST_ASSERT_EQUAL_INT(HH_LED_BLINK, cfg.ring.def_pattern);
     TEST_ASSERT_EQUAL_UINT(1, cfg.ring.def_brightness);
     TEST_ASSERT_EQUAL_STRING("/diagnostics", cfg.status.diagnostics_ros_topic);

@@ -109,7 +109,8 @@ static void test_cmd_parse(void)
     expect_cmd("reboot", "", false, "missing", 0);
     expect_cmd("nope", "{\"a\":1}", false, "unknown_cmd", 0);
 
-    expect_cmd("ota", "http://192.168.65.108:8070/herc_hotel_fw.bin\n", true, NULL, HH_CMD_OTA_URL);
+    expect_cmd("ota", "http://192.168.65.108:8070/hotel_monitor_fw.bin\n", true, NULL,
+               HH_CMD_OTA_URL);
     expect_cmd("ota", "{\"url\":\"http://192.168.65.108:8070/fw.bin\"}", true, NULL,
                HH_CMD_OTA_URL);
     expect_cmd("ota", "{\"action\":\"boot_previous\"}", true, NULL, HH_CMD_OTA_BOOT_PREVIOUS);

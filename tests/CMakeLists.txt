@@ -1,6 +1,6 @@
 # Host test build: cmake -S tests -B build-host -G Ninja && cmake --build build-host && ctest --test-dir build-host
 cmake_minimum_required(VERSION 3.16)
-project(herc_hotel_fw_host_tests C)
+project(hotel_monitor_fw_host_tests C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)

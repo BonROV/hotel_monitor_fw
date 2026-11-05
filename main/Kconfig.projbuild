@@ -1,4 +1,4 @@
-menu "Herc Hotel firmware"
+menu "Hotel monitor firmware"
 
     config EXAMPLE_CAMERA_VIDEO_BUFFER_NUMBER
         int "Camera video buffer number"

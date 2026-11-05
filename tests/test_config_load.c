@@ -28,8 +28,9 @@ static void test_defaults_values(void)
     TEST_ASSERT_EQUAL_HEX8(0x00, cfg.serial.delimiters[2]);
     TEST_ASSERT_EQUAL_INT(HH_FRAME_DELIMITER, cfg.serial.frame_mode);
     TEST_ASSERT_EQUAL_UINT(0, cfg.ota.n_allowed_url_prefixes);
-    TEST_ASSERT_EQUAL_UINT(2, cfg.ota.n_accept_project_names);
-    TEST_ASSERT_EQUAL_STRING("herc_hotel_p4", cfg.ota.accept_project_names[1]);
+    TEST_ASSERT_EQUAL_UINT(3, cfg.ota.n_accept_project_names);
+    TEST_ASSERT_EQUAL_STRING("hotel_monitor_fw", cfg.ota.accept_project_names[0]);
+    TEST_ASSERT_EQUAL_STRING("herc_hotel_p4", cfg.ota.accept_project_names[2]);
     TEST_ASSERT_EQUAL_STRING("", cfg.mqtt.username);
     TEST_ASSERT_EQUAL_INT(HH_LED_BLINK, cfg.ring.def_pattern);
     TEST_ASSERT_EQUAL_UINT(1, cfg.ring.def_brightness);

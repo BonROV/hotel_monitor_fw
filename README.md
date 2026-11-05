@@ -1,4 +1,4 @@
-# Herc Hotel firmware (`herc_hotel_fw`)
+# Hotel monitor firmware (`hotel_monitor_fw`)
 
 Sensor-agnostic housekeeping firmware for the Herc Hotel rev-c carrier (Waveshare ESP32-P4-Nano).
 It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 (Pico-ROS / zenoh-pico to
@@ -36,7 +36,7 @@ Boards update over Ethernet. Serve `build/` and send the URL:
 
 ```sh
 python3 -m http.server 8070 --bind <host-ip> --directory build
-mosquitto_pub -h <broker> -q 1 -t '<root>/cmd/ota' -m '{"url":"http://<host-ip>:8070/herc_hotel_fw.bin"}'
+mosquitto_pub -h <broker> -q 1 -t '<root>/cmd/ota' -m '{"url":"http://<host-ip>:8070/hotel_monitor_fw.bin"}'
 ```
 
 `POST /api/ota` on the web UI does the same. A new image must pass its self-test within
