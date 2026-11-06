@@ -109,10 +109,18 @@ from channel data. RIHS01 type hashes are generated in the Lyrical container and
 
 ### 4.3 HTTP (port 80, no authentication — trusted network only, banner on `/`)
 
-`GET /` dashboard (status, raw values, LED state and ring buttons, camera, OTA); `GET /api/status`; `POST /api/reboot`;
+`GET /` dashboard (status, health, connectivity, raw values, LED state and ring buttons, camera, OTA; the header turns red
+when the board has not answered for 5 s); `GET /api/status` (`boot`, `health`, and `links`: the build-time network mode,
+hostname, MQTT URI, zenoh locator/domain/node and SNTP server, no credentials); `POST /api/reboot`;
 `GET|POST /api/ota` (URL), `POST /api/ota/boot_previous`; `POST /api/ring` (same JSON as MQTT `cmd/ring`, reported as
-`source: http`); `GET /api/snapshot` (raw values, ring and nav-LED state as JSON); camera `/snapshot.jpg` and the
-`/focus` lens-adjustment page. Ten routes. Mutating requests require `Content-Type: application/json`.
+`source: http`); `GET|POST /api/labels` (analog channel labels, see below); `GET /api/snapshot` (raw values, ring and nav-LED state as JSON);
+camera `/snapshot.jpg` and the `/focus` lens-adjustment page. Twelve routes.
+
+**Channel labels.** The dashboard lets a user type a note per analog channel (what it is wired to, ≤ 32 printable ASCII
+characters, blank by default). They are stored in NVS namespace `labels` (one key per channel, `a<port>c<ch>`), separate
+from the build-time configuration, and are display annotations only: nothing in sampling, publishing, leak logic or the
+transports reads them, they never appear in MQTT or ROS payloads, and the firmware behaves identically with NVS erased.
+Anything that would change behaviour belongs in the YAML and a rebuild, or topside; it does not go in NVS. Mutating requests require `Content-Type: application/json`.
 
 ## 5. Timing, validity and faults
 

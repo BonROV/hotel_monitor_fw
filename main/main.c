@@ -42,7 +42,8 @@ void app_main(void)
                          _binary_site_yaml_start,
                          embedded_len(_binary_site_yaml_start, _binary_site_yaml_end));
 
-    led_ctrl_start();          /* writes the ring off before anything else can light it */
+    led_ctrl_start(); /* writes the ring off before anything else can light it */
+    bsp_labels_start();
     bsp_camera_pre_net_init(); /* esp_video before networking, as the legacy image did */
 
     ESP_ERROR_CHECK(esp_netif_init());

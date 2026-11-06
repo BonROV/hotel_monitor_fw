@@ -82,7 +82,7 @@ static esp_err_t submit_cmd(httpd_req_t *req, const char *leaf, const char *body
 
 static esp_err_t h_status(httpd_req_t *req)
 {
-    static char buf[2560];
+    static char buf[3584];
     int n = supervisor_status_json(buf, sizeof(buf));
     if (n < 0)
     {
@@ -227,6 +227,35 @@ static esp_err_t h_reboot(httpd_req_t *req)
     return n < 0 ? ESP_OK : submit_cmd(req, "reboot", body, (size_t)n);
 }
 
+static char s_labels_json[1024];
+
+static esp_err_t h_labels_get(httpd_req_t *req)
+{
+    if (bsp_labels_json(s_labels_json, sizeof(s_labels_json)) < 0)
+    {
+        return send_err(req, "500 Internal Server Error", "overflow");
+    }
+    return send_json(req, "200 OK", s_labels_json);
+}
+
+static esp_err_t h_labels_post(httpd_req_t *req)
+{
+    char body[BODY_MAX];
+    char reason[32];
+    int n = read_json_body(req, body, sizeof(body));
+    if (n < 0)
+    {
+        return ESP_OK;
+    }
+    if (!bsp_labels_apply_json(body, (size_t)n, reason, sizeof(reason)))
+    {
+        return send_err(
+            req, strcmp(reason, "nvs") == 0 ? "500 Internal Server Error" : "400 Bad Request",
+            reason);
+    }
+    return h_labels_get(req);
+}
+
 static esp_err_t h_ring(httpd_req_t *req)
 {
     char body[BODY_MAX];
@@ -262,6 +291,8 @@ static const httpd_uri_t s_uris[] = {
     {.uri = "/api/ota/boot_previous", .method = HTTP_POST, .handler = h_boot_previous},
     {.uri = "/api/reboot", .method = HTTP_POST, .handler = h_reboot},
     {.uri = "/api/ring", .method = HTTP_POST, .handler = h_ring},
+    {.uri = "/api/labels", .method = HTTP_GET, .handler = h_labels_get},
+    {.uri = "/api/labels", .method = HTTP_POST, .handler = h_labels_post},
     {.uri = "/api/snapshot", .method = HTTP_GET, .handler = h_snapshot},
 };
 

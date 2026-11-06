@@ -9,6 +9,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
 header{display:flex;gap:14px;align-items:center;padding:10px 14px;background:#0d0f12;border-bottom:1px solid #2a2f36;flex-wrap:wrap}
 header h1{font-size:16px;margin:0 8px 0 0}header .id{color:var(--mut);font-family:ui-monospace,monospace}
+header.stale{background:#3a1212;border-bottom-color:var(--bad)}header.stale #clock{color:var(--bad);font-weight:bold}
 nav button{background:none;border:1px solid #2a2f36;color:var(--fg);padding:6px 12px;border-radius:6px;cursor:pointer}
 nav button.on{border-color:var(--acc);color:var(--acc)}
 main{padding:14px;max-width:1200px;margin:auto}section{display:none}section.on{display:block}
@@ -20,6 +21,7 @@ td,th{padding:3px 6px;text-align:right;border-bottom:1px solid #262b31}th{color:
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 textarea{width:100%;min-height:360px;background:#0d0f12;color:var(--fg);border:1px solid #2a2f36;border-radius:6px;font:13px ui-monospace,monospace;padding:8px}
 input[type=text]{width:100%;background:#0d0f12;color:var(--fg);border:1px solid #2a2f36;border-radius:6px;padding:7px;font-family:ui-monospace,monospace}
+input.lbl{width:100%;min-width:140px;background:#0d0f12;color:var(--fg);border:1px solid #2a2f36;border-radius:4px;padding:2px 5px;font:13px ui-monospace,monospace}input.lbl:focus{border-color:var(--acc);outline:none}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button.act{background:var(--acc);color:#000;border:0;padding:7px 12px;border-radius:6px;cursor:pointer}
 button.act.danger{background:var(--bad)}button.act.plain{background:#2a2f36;color:var(--fg)}
 pre{background:#0d0f12;border:1px solid #2a2f36;border-radius:6px;padding:8px;overflow:auto;font-size:12px;white-space:pre-wrap}
@@ -35,7 +37,8 @@ img.cam{width:100%;background:#000;border-radius:6px}.mut{color:var(--mut)}
  <div class="grid">
   <div class="card"><h2>Status</h2><table id="status"></table></div>
   <div class="card"><h2>Health</h2><table id="health"></table></div>
-  <div class="card" style="grid-column:1/-1"><h2>Analog channels (raw, uncalibrated)</h2><table id="analog"><thead><tr><th>port/ch</th><th>status</th><th>raw</th><th>volts</th><th>scale</th><th>seq</th></tr></thead><tbody></tbody></table></div>
+  <div class="card"><h2>Connectivity</h2><table id="conn"></table></div>
+  <div class="card" style="grid-column:1/-1"><h2>Analog channels (raw, uncalibrated)</h2><table id="analog"><thead><tr><th>port/ch</th><th>label</th><th>status</th><th>raw</th><th>volts</th><th>scale</th><th>seq</th></tr></thead><tbody></tbody></table><span class="mut" id="labelmsg">labels are notes on what each channel is wired to; stored on the board, shown only here</span></div>
   <div class="card"><h2>Leak (J2)</h2><table id="leak"></table></div>
   <div class="card"><h2>Env (BME688)</h2><table id="env"></table></div>
   <div class="card"><h2>Bender (J5)</h2><table id="bender"></table></div>
@@ -62,25 +65,38 @@ const cls=s=>s==='ok'?'ok':(s==='absent'||s==='disabled')?'mut':'bad';
 async function tick(){
  const st=await J('/api/status');if(!st.json)return;const b=st.json.boot,h=st.json.health;
  $('#ident').textContent=`${b.namespace}  ${b.fw_version}  ${b.ip}`;
- $('#status').innerHTML=row('firmware',b.fw_version)+row('partition',`${b.partition} (${b.ota_state})`)+row('self-test',b.self_test,b.self_test==='pass'?'ok':'warn')+row('config schema',b.config_schema)+row('reset reason',b.reset_reason)+row('mqtt root',b.mqtt_root);
- $('#health').innerHTML=row('uptime',h.uptime_s+' s')+row('internal heap free/min',`${h.heap.internal_free} / ${h.heap.internal_min}`)+row('mqtt',h.mqtt.connected?'connected':'down',h.mqtt.connected?'ok':'bad')+row('zenoh',h.zenoh.state,h.zenoh.state==='up'?'ok':'warn')+row('sntp',h.sntp.synced?'synced':'unsynced',h.sntp.synced?'ok':'warn')+row('sweep avg/max ms',`${(h.sampler.sweep_ms_avg_x10/10).toFixed(1)} / ${h.sampler.sweep_ms_max}`)+row('overruns / bus errors',`${h.sampler.overruns} / ${h.sampler.bus_errors}`)+row('i2c found',h.i2c.found||'—')+row('camera',h.camera.ready?'ready':'not ready',h.camera.ready?'ok':'mut')+row('serial frames / drops',`${h.serial.frames} / ${h.serial.overflow_drops+h.serial.ring_drops+h.serial.dropped_overlong}`);
- const sn=await J('/api/snapshot');if(!sn.json)return;const d=sn.json;let rows='';
- for(const [port,chs] of Object.entries(d.analog))for(const [ch,v] of Object.entries(chs))rows+=`<tr><td>${port}/${ch}</td><td class="${cls(v.status)}">${v.status}</td><td>${v.raw??'—'}</td><td>${v.volts==null?'—':v.volts.toFixed(5)}</td><td>${v.scale}</td><td>${v.seq}</td></tr>`;
- $('#analog tbody').innerHTML=rows;
+ $('#status').innerHTML=row('firmware',b.fw_version)+row('partition',`${b.partition} (${b.ota_state})`)+row('self-test',b.self_test,b.self_test==='pass'?'ok':'warn')+row('config schema',b.config_schema)+row('reset reason',b.reset_reason)+row('build',`${b.build} idf ${b.idf}`)+row('boot id',b.boot_id);
+ $('#health').innerHTML=row('uptime',h.uptime_s+' s')+row('internal heap free/min',`${h.heap.internal_free} / ${h.heap.internal_min}`)+row('psram free',h.heap.psram_free)+row('sweep avg/max ms',`${(h.sampler.sweep_ms_avg_x10/10).toFixed(1)} / ${h.sampler.sweep_ms_max}`)+row('overruns / bus errors',`${h.sampler.overruns} / ${h.sampler.bus_errors}`)+row('i2c found',h.i2c.found||'—')+row('camera',h.camera.ready?'ready':'not ready',h.camera.ready?'ok':'mut')+row('serial frames / drops',`${h.serial.frames} / ${h.serial.overflow_drops+h.serial.ring_drops+h.serial.dropped_overlong}`);
+ const L=st.json.links||{},net=L.network||{},mq=L.mqtt||{},zn=L.zenoh||{},sn_=L.sntp||{};
+ $('#conn').innerHTML=row('ip / mac',`${b.ip} / ${b.mac}`)+row('network',`${net.mode}, host ${net.hostname}`)+row('mqtt client id',mq.client_id||'—')
+  +row('mqtt broker',mq.enabled?mq.uri:'disabled',mq.enabled?'':'mut')+row('mqtt',mq.enabled?(h.mqtt.connected?'connected':'down'):'—',h.mqtt.connected?'ok':mq.enabled?'bad':'mut')+row('mqtt reconnects / pub_fail / rejects',`${h.mqtt.reconnects} / ${h.mqtt.pub_fail} / ${h.mqtt.cmd_rejects}`,h.mqtt.reconnects||h.mqtt.pub_fail?'warn':'')
+  +row('zenoh router',zn.enabled?`${zn.locator} domain ${zn.domain_id}`:'disabled',zn.enabled?'':'mut')+row('zenoh node',zn.node_name||'—')+row('zenoh',zn.enabled?h.zenoh.state:'—',h.zenoh.state==='up'?'ok':zn.enabled?'warn':'mut')+row('zenoh reconnects / pub_fail / rx',`${h.zenoh.reconnects} / ${h.zenoh.pub_fail} / ${h.zenoh.rx_count}`,h.zenoh.reconnects||h.zenoh.pub_fail?'warn':'')
+  +row('sntp server',sn_.enabled?sn_.server:'disabled',sn_.enabled?'':'mut')+row('sntp',h.sntp.synced?`synced ${h.sntp.last_sync_age_s==null?'':h.sntp.last_sync_age_s+' s ago'}`:'unsynced',h.sntp.synced?'ok':'warn')
+  +row('ros namespace',b.namespace)+row('mqtt root',b.mqtt_root);
+ const sn=await J('/api/snapshot');if(!sn.json)return;const d=sn.json;
+ const keys=[];for(const [port,chs] of Object.entries(d.analog))for(const ch of Object.keys(chs))keys.push(port+'/'+ch);
+ const tb=$('#analog tbody');
+ if(tb.dataset.keys!==keys.join(',')){tb.innerHTML=keys.map(k=>`<tr data-k="${k}"><td>${k}</td><td><input class="lbl" maxlength="32" data-k="${k}" placeholder="—"></td><td class="st"></td><td class="raw"></td><td class="v"></td><td class="sc"></td><td class="sq"></td></tr>`).join('');tb.dataset.keys=keys.join(',');tb.querySelectorAll('input.lbl').forEach(i=>{i.onchange=()=>saveLabel(i);i.onkeydown=e=>{if(e.key==='Enter')i.blur()}});loadLabels();}
+ for(const [port,chs] of Object.entries(d.analog))for(const [ch,v] of Object.entries(chs)){const tr=tb.querySelector(`tr[data-k="${port}/${ch}"]`);if(!tr)continue;const st=tr.querySelector('.st');st.textContent=v.status;st.className='st '+cls(v.status);tr.querySelector('.raw').textContent=v.raw??'—';tr.querySelector('.v').textContent=v.volts==null?'—':v.volts.toFixed(5);tr.querySelector('.sc').textContent=v.scale;tr.querySelector('.sq').textContent=v.seq;}
  $('#leak').innerHTML=Object.entries(d.leak).map(([k,v])=>row(k,`${v.label}${v.volts==null?'':' ('+v.volts.toFixed(3)+' V)'} wet_events=${v.wet_events}`,v.label==='dry'?'ok':v.label==='wet'?'bad':'warn')).join('');
  const a=d.env;$('#env').innerHTML=a.valid?row('temperature',a.temperature_c.toFixed(2)+' °C')+row('humidity',(a.relative_humidity*100).toFixed(1)+' %')+row('pressure',(a.pressure_pa/100).toFixed(1)+' hPa')+row('gas',a.gas_ohm==null?'—':a.gas_ohm.toFixed(0)+' Ω'):row('env','invalid','warn');
  $('#bender').innerHTML=d.bender?Object.entries(d.bender).map(([k,v])=>row(k,v.valid?`${v.resistance_kohm} kΩ${v.fault?' FAULT':''}`:'no data',v.valid?(v.fault?'bad':'ok'):'warn')).join(''):row('parser','off','mut');
  const rg=d.ring,nv=d.nav_leds;
  $('#leds').innerHTML=(rg?row('ring',`${rg.pattern} rgbw ${rg.r},${rg.g},${rg.b},${rg.w} @${rg.brightness}${rg.pattern==='blink'?' '+rg.period_ms+' ms':''} (${rg.source}${rg.expires_in_s==null?'':', '+rg.expires_in_s+' s left'})`,rg.source==='default'?'mut':'ok'):row('ring','disabled','mut'))+(nv?row('nav',`${nv.pattern} ${nv.period_ms} ms port=${nv.port?'on':'off'} stbd=${nv.stbd?'on':'off'}`):row('nav','disabled','mut'));
- $('#clock').textContent=new Date().toLocaleTimeString();
+ lastOk=Date.now();
 }
+let lastOk=0;
+function ageTick(){const a=lastOk?Math.round((Date.now()-lastOk)/1000):null;const bad=a==null||a>5;document.querySelector('header').classList.toggle('stale',bad);$('#clock').textContent=a==null?'no data yet':bad?`NO DATA for ${a} s`:`updated ${new Date(lastOk).toLocaleTimeString()}`;}
+async function safeTick(){try{await tick()}catch(e){console.warn('tick',e)}ageTick();}
+async function loadLabels(){const r=await J('/api/labels');if(!r.json)return;for(const [port,chs] of Object.entries(r.json.analog))for(const [ch,l] of Object.entries(chs)){const i=document.querySelector(`input.lbl[data-k="${port}/${ch}"]`);if(i&&document.activeElement!==i)i.value=l;}}
+async function saveLabel(i){const [port,ch]=i.dataset.k.split('/');const r=await post('/api/labels',JSON.stringify({analog:{[port]:{[ch]:i.value.trim()}}}));$('#labelmsg').textContent=r.ok?`saved ${i.dataset.k}`:`label ${i.dataset.k}: ${r.status} ${r.text}`;if(r.ok)i.value=r.json.analog[port][ch];}
 document.querySelectorAll('button[data-ring]').forEach(b=>b.onclick=async()=>{const r=await post('/api/ring',b.dataset.ring);$('#ringmsg').textContent=r.ok?'':`ring: ${r.status} ${r.text}`;tick();});
 let camTimer=null;$('#camtoggle').onclick=()=>{if(camTimer){clearInterval(camTimer);camTimer=null;$('#camtoggle').textContent='Start polling';return}const load=()=>{const t=performance.now();$('#camimg').src='/snapshot.jpg?t='+Date.now();$('#camimg').onload=()=>$('#camstat').textContent=`${Math.round(performance.now()-t)} ms`;};load();camTimer=setInterval(load,1000);$('#camtoggle').textContent='Stop polling'};
 async function loadOta(){const r=await J('/api/ota');$('#otastat').textContent=r.json?JSON.stringify(r.json,null,1):r.text}
 $('#otastart').onclick=async()=>{const u=$('#otaurl').value.trim();if(!u)return;$('#otastat').textContent=(await post('/api/ota',JSON.stringify({url:u}))).text;setTimeout(loadOta,1500)};
 $('#otaprev').onclick=async()=>{if(confirm('Boot the other image slot?'))$('#otastat').textContent=(await post('/api/ota/boot_previous','{}')).text};
 $('#reboot').onclick=async()=>{if(confirm('Reboot the board?'))$('#otastat').textContent=(await post('/api/reboot','{"reboot":true}')).text};
-tick();setInterval(tick,1000);
+safeTick();setInterval(safeTick,1000);setInterval(ageTick,1000);
 </script>
 </body>
 </html>

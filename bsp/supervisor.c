@@ -114,6 +114,32 @@ int supervisor_status_json(char *out, size_t cap)
     hh_jw_obj_begin(&w, NULL);
     hh_jw_raw(&w, "boot", boot);
     hh_jw_raw(&w, "health", health);
+    /* Build-time endpoints, for the dashboard's connectivity card (no secrets). */
+    const bsp_config_t *bc = bsp_config();
+    const hh_config_t *cfg = &bc->cfg;
+    hh_jw_obj_begin(&w, "links");
+    hh_jw_obj_begin(&w, "network");
+    hh_jw_str(&w, "mode", cfg->network.mode == HH_NET_STATIC ? "static" : "dhcp");
+    hh_jw_str(&w, "hostname", bc->names.hostname);
+    hh_jw_str(&w, "device_name", bc->names.device_name);
+    hh_jw_obj_end(&w);
+    hh_jw_obj_begin(&w, "mqtt");
+    hh_jw_bool(&w, "enabled", cfg->mqtt.enabled);
+    hh_jw_str(&w, "uri", cfg->mqtt.uri);
+    hh_jw_str(&w, "client_id", bc->names.client_id);
+    hh_jw_u32(&w, "keepalive_s", cfg->mqtt.keepalive_s);
+    hh_jw_obj_end(&w);
+    hh_jw_obj_begin(&w, "zenoh");
+    hh_jw_bool(&w, "enabled", cfg->zenoh.enabled);
+    hh_jw_str(&w, "locator", cfg->zenoh.locator);
+    hh_jw_u32(&w, "domain_id", cfg->zenoh.domain_id);
+    hh_jw_str(&w, "node_name", bc->names.node_name);
+    hh_jw_obj_end(&w);
+    hh_jw_obj_begin(&w, "sntp");
+    hh_jw_bool(&w, "enabled", cfg->time.sntp_enabled);
+    hh_jw_str(&w, "server", cfg->time.sntp_server);
+    hh_jw_obj_end(&w);
+    hh_jw_obj_end(&w);
     hh_jw_obj_end(&w);
     return hh_jw_finish(&w);
 }

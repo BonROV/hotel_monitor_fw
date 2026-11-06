@@ -49,6 +49,13 @@ void bsp_sysinfo_fill_heap(hh_health_t *h);
 bool bsp_ota_image_verified(void);
 const char *bsp_ota_running_state_str(void);
 
+/* ---- analog channel labels: web-page annotations in NVS namespace "labels", nothing else reads
+ * them ---- */
+#define BSP_LABEL_MAX 32
+void bsp_labels_start(void);                /* load from NVS; blank when absent */
+int bsp_labels_json(char *out, size_t cap); /* {"analog":{"<port>":{"<ch>":"..."}}} */
+bool bsp_labels_apply_json(const char *body, size_t len, char *reason, size_t reason_cap);
+
 /* ---- configuration (defaults -> site -> NVS overlay) ---- */
 typedef struct
 {
