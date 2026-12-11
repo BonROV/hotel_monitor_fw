@@ -106,6 +106,13 @@ static void test_cmd_parse(void)
     expect_cmd("reboot", "{\"reboot\":true,\"extra\":1}", false, "unknown_key", 0);
     expect_cmd("reboot", "yes please", false, "parse", 0);
     expect_cmd("reboot", "[1]", false, "parse", 0);
+    expect_cmd("reboot", "{\"reboot\":{\"a\":1}}", false, "parse",
+               0); /* nesting: flat objects only */
+    expect_cmd("reboot", "{\"reboot\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+               false, "parse", 0);
+    expect_cmd("reboot", "{\"reboot\":true,\"id\":\"a{[\\\"{\"}", true, NULL, HH_CMD_REBOOT);
+    TEST_ASSERT_TRUE(hh_json_depth_ok("{\"a\":{\"b\":{\"c\":\"x\"}}}", 25, 3));
+    TEST_ASSERT_FALSE(hh_json_depth_ok("{\"a\":{\"b\":{\"c\":[1]}}}", 25, 3));
     expect_cmd("reboot", "", false, "missing", 0);
     expect_cmd("nope", "{\"a\":1}", false, "unknown_cmd", 0);
 
@@ -151,8 +158,6 @@ static void test_selftest_eval(void)
                                .link_up = true,
                                .ip_ok = true,
                                .httpd_ok = true,
-                               .mqtt_enabled = true,
-                               .mqtt_boot_acked = true,
                                .stable_ms = 30000,
                                .internal_free = 100000};
     char why[32];
@@ -166,16 +171,11 @@ static void test_selftest_eval(void)
     TEST_ASSERT_EQUAL_INT(HH_SELFTEST_FAIL,
                           hh_selftest_eval(&in, 120000, 120000, 30000, 32768, why, sizeof(why)));
     in.stable_ms = 30000;
-    in.mqtt_boot_acked = false;
+    in.httpd_ok = false;
     TEST_ASSERT_EQUAL_INT(HH_SELFTEST_PENDING,
                           hh_selftest_eval(&in, 1000, 120000, 30000, 32768, why, sizeof(why)));
-    TEST_ASSERT_EQUAL_STRING("mqtt_puback", why);
-    in.mqtt_enabled = false;
-    in.zenoh_enabled = true;
-    TEST_ASSERT_EQUAL_STRING(
-        "zenoh_session",
-        (hh_selftest_eval(&in, 1000, 120000, 30000, 32768, why, sizeof(why)), why));
-    in.zenoh_up = true;
+    TEST_ASSERT_EQUAL_STRING("httpd", why);
+    in.httpd_ok = true;
     in.sampler_present = true;
     in.sweeps = 3;
     TEST_ASSERT_EQUAL_STRING(

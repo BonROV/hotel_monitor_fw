@@ -7,6 +7,7 @@
 #include "cJSON.h"
 
 #include "hh/cmd.h"
+#include "hh/json.h"
 
 static void set_reason(char reason[HH_CMD_REASON_MAX], const char *r)
 {
@@ -300,7 +301,8 @@ bool hh_cmd_parse(const char *leaf, const char *payload, size_t len, hh_cmd_sour
         return true;
     }
 
-    cJSON *obj = cJSON_ParseWithLength(text, len);
+    /* commands are flat objects */
+    cJSON *obj = hh_json_depth_ok(text, len, 1) ? cJSON_ParseWithLength(text, len) : NULL;
     if (obj == NULL || !cJSON_IsObject(obj))
     {
         cJSON_Delete(obj);

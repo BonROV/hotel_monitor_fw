@@ -1,5 +1,4 @@
-/* Monotonic time plus SNTP-synchronised UTC. Stamps are reported as UTC only while a sync is fresh.
- */
+/* Monotonic time plus SNTP-synchronised UTC. Stamps are UTC from the first sync on. */
 #include <stdatomic.h>
 #include <sys/time.h>
 
@@ -66,7 +65,8 @@ static uint32_t bsp_time_last_sync_age_s(void)
 
 bool bsp_time_utc(int32_t *sec, uint32_t *nsec)
 {
-    if (!bsp_time_synced())
+    /* Once set, the clock keeps running; a stale sync is reported in health.sntp only. */
+    if (atomic_load(&s_last_sync_ms) == 0)
     {
         *sec = 0;
         *nsec = 0;

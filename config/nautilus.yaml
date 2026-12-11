@@ -1,4 +1,4 @@
-# Nautilus field overlay. Addresses are reported from oet_ws configs, not live-verified (plan T20).
+# Nautilus field overlay. MQTT/zenoh addresses are reported from oet_ws configs, not live-verified (plan T20).
 device:
   namespace: /herc/hotel              # ROS namespace; MQTT root herc/hotel
 transports:
@@ -6,3 +6,6 @@ transports:
     uri: mqtt://10.1.70.53:1883
   zenoh:
     locator: tcp/10.1.70.10:7447
+time:
+  sntp:
+    server: 10.1.70.2                 # netsrv1 (ntp.nautilus.oet.org) on the ROV VLAN; confirmed 2026-12-11

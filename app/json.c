@@ -149,3 +149,40 @@ void hh_jw_raw(hh_jw_t *w, const char *k, const char *raw)
     key(w, k);
     put(w, raw);
 }
+
+bool hh_json_depth_ok(const char *text, size_t len, unsigned max_depth)
+{
+    unsigned depth = 0;
+    bool in_str = false;
+    for (size_t i = 0; i < len; i++)
+    {
+        char c = text[i];
+        if (in_str)
+        {
+            if (c == '\\')
+            {
+                i++;
+            }
+            else if (c == '"')
+            {
+                in_str = false;
+            }
+        }
+        else if (c == '"')
+        {
+            in_str = true;
+        }
+        else if (c == '{' || c == '[')
+        {
+            if (++depth > max_depth)
+            {
+                return false;
+            }
+        }
+        else if ((c == '}' || c == ']') && depth > 0)
+        {
+            depth--;
+        }
+    }
+    return true;
+}

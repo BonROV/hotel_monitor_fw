@@ -189,6 +189,13 @@ static void publish_result(const hh_cmd_t *cmd, bool accepted, const char *reaso
              reason != NULL ? " " : "", reason != NULL ? reason : "");
 }
 
+/* Also kept for GET /api/ota; duplicates do not come through here. */
+static void ota_url_result(const hh_cmd_t *cmd, bool accepted, const char *reason)
+{
+    bsp_ota_note_cmd(cmd->id, accepted, reason);
+    publish_result(cmd, accepted, reason);
+}
+
 /* Side-effecting commands with an id are executed once per id within a small window. */
 static bool duplicate_id(const hh_cmd_t *cmd)
 {
@@ -243,11 +250,11 @@ static void handle_cmd(const hh_cmd_t *cmd)
         case HH_CMD_OTA_URL:
             if (unverified)
             {
-                publish_result(cmd, false, "unverified");
+                ota_url_result(cmd, false, "unverified");
                 return;
             }
             rc = bsp_ota_start(cmd->url, cmd->sha256);
-            publish_result(cmd, rc == HH_OK,
+            ota_url_result(cmd, rc == HH_OK,
                            rc == HH_ERR_STATE     ? "busy"
                            : rc == HH_ERR_INVALID ? "url_not_allowed"
                            : rc != HH_OK          ? "task_create"
@@ -277,10 +284,6 @@ static void run_selftest(uint32_t uptime_ms)
         .link_up = bsp_eth_link_up(),
         .ip_ok = bsp_eth_ip_ok(),
         .httpd_ok = bsp_http_running(),
-        .mqtt_enabled = bc->cfg.mqtt.enabled,
-        .mqtt_boot_acked = bsp_mqtt_boot_acked(),
-        .zenoh_enabled = bc->cfg.zenoh.enabled,
-        .zenoh_up = bsp_zenoh_up(),
         .sampler_present = false, /* Phase 3 */
         .sweeps = 0,
         .stable_ms = s_stable_ms,
@@ -308,6 +311,14 @@ static void run_selftest(uint32_t uptime_ms)
     {
         s_passed = true;
         snprintf(s_self_test, sizeof(s_self_test), "pass");
+        if (bc->cfg.mqtt.enabled && !bsp_mqtt_boot_acked())
+        {
+            ESP_LOGW(TAG, "self-test passed without the MQTT broker");
+        }
+        if (bc->cfg.zenoh.enabled && !bsp_zenoh_up())
+        {
+            ESP_LOGW(TAG, "self-test passed without a zenoh session");
+        }
         bsp_boot_guard_clear();
         if (!bsp_ota_image_verified())
         {

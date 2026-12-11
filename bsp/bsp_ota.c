@@ -14,6 +14,7 @@
 #include "esp_partition.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "mbedtls/sha256.h"
 
 #include "bsp/bsp.h"
 #include "hh/json.h"
@@ -36,7 +37,21 @@ static char s_url[HH_CMD_URL_MAX];
 static char s_sha256[65];
 static char s_url_host[64];
 static char s_error[64];
+static char s_image_project[32]; /* from the downloaded image's header */
+static char s_image_version[32];
 static atomic_bool s_running;
+
+/* Last OTA URL command decision, for GET /api/ota. */
+typedef struct
+{
+    bool set;
+    bool accepted;
+    char id[HH_CMD_ID_MAX];
+    char reason[HH_CMD_REASON_MAX];
+} ota_cmd_note_t;
+
+static portMUX_TYPE s_cmd_lock = portMUX_INITIALIZER_UNLOCKED;
+static ota_cmd_note_t s_last_cmd;
 
 static const char *state_str(ota_state_t s)
 {
@@ -76,8 +91,8 @@ static void publish_status(void)
 
 static void set_state(ota_state_t st, const char *error)
 {
-    atomic_store(&s_state, (int)st);
     snprintf(s_error, sizeof(s_error), "%s", error != NULL ? error : "");
+    atomic_store(&s_state, (int)st); /* after the error text */
     publish_status();
 }
 
@@ -94,19 +109,41 @@ static bool project_allowed(const char *name)
     return false;
 }
 
-static bool sha_matches(const esp_partition_t *part, const char *hex)
+static bool digest_is(const uint8_t digest[32], const char *hex)
 {
-    uint8_t digest[32];
     char got[65];
-    if (esp_partition_get_sha256(part, digest) != ESP_OK)
-    {
-        return false;
-    }
     for (int i = 0; i < 32; i++)
     {
         snprintf(got + 2 * i, 3, "%02x", digest[i]);
     }
     return strcmp(got, hex) == 0;
+}
+
+/* `hex` is the SHA-256 of the downloaded file (`sha256sum x.bin`); the digest appended to the image
+ * is also accepted. Read back from flash, so it covers what was written. */
+static bool sha_matches(const esp_partition_t *part, size_t file_len, const char *hex)
+{
+    static uint8_t buf[1024];
+    uint8_t digest[32];
+    mbedtls_sha256_context ctx;
+    bool ok = file_len <= part->size;
+
+    mbedtls_sha256_init(&ctx);
+    ok = ok && mbedtls_sha256_starts(&ctx, 0) == 0;
+    for (size_t off = 0; ok && off < file_len;)
+    {
+        size_t n = file_len - off < sizeof(buf) ? file_len - off : sizeof(buf);
+        ok = esp_partition_read(part, off, buf, n) == ESP_OK &&
+             mbedtls_sha256_update(&ctx, buf, n) == 0;
+        off += n;
+    }
+    ok = ok && mbedtls_sha256_finish(&ctx, digest) == 0;
+    mbedtls_sha256_free(&ctx);
+    if (ok && digest_is(digest, hex))
+    {
+        return true;
+    }
+    return esp_partition_get_sha256(part, digest) == ESP_OK && digest_is(digest, hex);
 }
 
 static void ota_task(void *arg)
@@ -123,9 +160,6 @@ static void ota_task(void *arg)
     };
     esp_https_ota_config_t cfg = {.http_config = &http};
 
-    atomic_store(&s_progress, 0);
-    set_state(OTA_DOWNLOADING, NULL);
-
     e = esp_https_ota_begin(&cfg, &handle);
     if (e != ESP_OK)
     {
@@ -139,6 +173,8 @@ static void ota_task(void *arg)
         set_state(OTA_FAILED, "image_desc");
         goto done;
     }
+    snprintf(s_image_project, sizeof(s_image_project), "%.31s", desc.project_name);
+    snprintf(s_image_version, sizeof(s_image_version), "%.31s", desc.version);
     if (!project_allowed(desc.project_name))
     {
         (void)esp_https_ota_abort(handle);
@@ -160,10 +196,10 @@ static void ota_task(void *arg)
         if (total > 0 && read >= 0)
         {
             unsigned pct = (unsigned)((100LL * read) / total);
-            if (pct >= last_pct + 10)
+            atomic_store(&s_progress, pct);
+            if (pct >= last_pct + 10) /* status/ota stays at 10 % steps */
             {
                 last_pct = pct;
-                atomic_store(&s_progress, pct);
                 publish_status();
             }
         }
@@ -177,18 +213,25 @@ static void ota_task(void *arg)
     atomic_store(&s_progress, 100);
     set_state(OTA_VERIFYING, NULL);
 
+    /* Checked before finish: finish switches the boot slot, and switching back would put the
+     * running image on trial again. A rejected image is made unbootable. */
     const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
-    const esp_partition_t *running = esp_ota_get_running_partition();
+    int file_len = esp_https_ota_get_image_len_read(handle);
+    if (s_sha256[0] != '\0' &&
+        (target == NULL || file_len <= 0 || !sha_matches(target, (size_t)file_len, s_sha256)))
+    {
+        (void)esp_https_ota_abort(handle);
+        if (target != NULL)
+        {
+            (void)esp_partition_erase_range(target, 0, target->erase_size);
+        }
+        set_state(OTA_REJECTED, "sha256");
+        goto done;
+    }
     e = esp_https_ota_finish(handle); /* verifies and sets boot partition */
     if (e != ESP_OK)
     {
         set_state(OTA_FAILED, esp_err_to_name(e));
-        goto done;
-    }
-    if (s_sha256[0] != '\0' && (target == NULL || !sha_matches(target, s_sha256)))
-    {
-        (void)esp_ota_set_boot_partition(running);
-        set_state(OTA_REJECTED, "sha256");
         goto done;
     }
     set_state(OTA_REBOOTING, NULL);
@@ -242,6 +285,11 @@ hh_err_t bsp_ota_start(const char *url, const char *sha256)
     h = h != NULL ? h + 3 : url;
     size_t n = strcspn(h, "/");
     snprintf(s_url_host, sizeof(s_url_host), "%.*s", (int)(n < 63 ? n : 63), h);
+    s_image_project[0] = '\0';
+    s_image_version[0] = '\0';
+    atomic_store(&s_progress, 0);
+    /* Reset before the task runs so readers never see the previous result. */
+    set_state(OTA_DOWNLOADING, NULL);
     if (xTaskCreate(ota_task, "ota", 10240, NULL, 4, NULL) != pdPASS)
     {
         atomic_store(&s_running, false);
@@ -315,15 +363,56 @@ static void partition_json(hh_jw_t *w, const char *key, const esp_partition_t *p
     hh_jw_obj_end(w);
 }
 
+void bsp_ota_note_cmd(const char *id, bool accepted, const char *reason)
+{
+    ota_cmd_note_t c = {.set = true, .accepted = accepted};
+    snprintf(c.id, sizeof(c.id), "%s", id != NULL ? id : "");
+    snprintf(c.reason, sizeof(c.reason), "%s", reason != NULL ? reason : "");
+    taskENTER_CRITICAL(&s_cmd_lock);
+    s_last_cmd = c;
+    taskEXIT_CRITICAL(&s_cmd_lock);
+}
+
 int bsp_ota_status_json(char *out, size_t cap)
 {
     hh_jw_t w;
+    ota_cmd_note_t c;
+    taskENTER_CRITICAL(&s_cmd_lock);
+    c = s_last_cmd;
+    taskEXIT_CRITICAL(&s_cmd_lock);
+    /* State is read after the note so an accepted id never pairs with an older run. */
+    ota_state_t st = (ota_state_t)atomic_load(&s_state);
+
     hh_jw_init(&w, out, cap);
     hh_jw_obj_begin(&w, NULL);
-    hh_jw_str(&w, "state", state_str((ota_state_t)atomic_load(&s_state)));
+    hh_jw_str(&w, "boot_id", bsp_boot_id());
+    hh_jw_str(&w, "state", state_str(st));
     hh_jw_u32(&w, "progress_pct", atomic_load(&s_progress));
     hh_jw_str(&w, "url_host", s_url_host);
     hh_jw_str(&w, "error", s_error[0] ? s_error : NULL);
+    if (c.set)
+    {
+        hh_jw_obj_begin(&w, "last_cmd");
+        hh_jw_str(&w, "id", c.id);
+        hh_jw_str(&w, "result", c.accepted ? "accepted" : "rejected");
+        hh_jw_str(&w, "reason", c.reason[0] ? c.reason : NULL);
+        hh_jw_obj_end(&w);
+    }
+    else
+    {
+        hh_jw_null(&w, "last_cmd");
+    }
+    if (s_image_version[0] != '\0')
+    {
+        hh_jw_obj_begin(&w, "image");
+        hh_jw_str(&w, "project", s_image_project);
+        hh_jw_str(&w, "version", s_image_version);
+        hh_jw_obj_end(&w);
+    }
+    else
+    {
+        hh_jw_null(&w, "image");
+    }
     partition_json(&w, "running", esp_ota_get_running_partition());
     partition_json(&w, "inactive", esp_ota_get_next_update_partition(NULL));
     hh_jw_bool(&w, "rollback_possible", esp_ota_check_rollback_is_possible());

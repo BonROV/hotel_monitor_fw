@@ -19,6 +19,7 @@ timing and safety requirements. Keep inline comments brief.
 
 ## Implement
 
+- Follow https://bonrov.github.io/development-conventions/ for using git, branches, commits, PRs and reviews. Never commit directly to `main`.
 - Keep `app/` free of SDK, RTOS and transport headers; it builds and is tested on the host. Adapters in `bsp/`
   translate `esp_err_t` and SDK types at the boundary.
 - Preserve topic names, payloads, units, rates, validity flags and fault responses unless the task changes them.

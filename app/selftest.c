@@ -29,14 +29,6 @@ hh_selftest_result_t hh_selftest_eval(const hh_selftest_inputs_t *in, uint32_t u
     {
         unmet = "httpd";
     }
-    else if (in->mqtt_enabled && !in->mqtt_boot_acked)
-    {
-        unmet = "mqtt_puback";
-    }
-    else if (!in->mqtt_enabled && in->zenoh_enabled && !in->zenoh_up)
-    {
-        unmet = "zenoh_session";
-    }
     else if (in->sampler_present && in->sweeps < 10)
     {
         unmet = "sweeps";

@@ -53,6 +53,7 @@ static void test_site_overlays_apply_only_their_keys(void)
     text = hh_test_read_config("nautilus.yaml", &len);
     TEST_ASSERT_EQUAL_INT(HH_OK, hh_config_load_yaml(&cfg, text, len, NULL, &err));
     TEST_ASSERT_EQUAL_STRING("mqtt://10.1.70.53:1883", cfg.mqtt.uri);
+    TEST_ASSERT_EQUAL_STRING("10.1.70.2", cfg.time.sntp_server);
 
     /* no site: the build embeds an empty overlay */
     TEST_ASSERT_EQUAL_INT(HH_OK, hh_config_load_yaml(&cfg, "", 0, NULL, &err));

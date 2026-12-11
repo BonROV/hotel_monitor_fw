@@ -2,7 +2,9 @@
 
 Sensor-agnostic housekeeping firmware for the Herc Hotel rev-c carrier (Waveshare ESP32-P4-Nano).
 It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 (Pico-ROS / zenoh-pico to
-`rmw_zenohd`) and over MQTT. Calibration happens topside.
+`rmw_zenohd`) at 10 Hz and over MQTT at 1 Hz. Calibration happens topside. The firmware also provides a simple web UI 
+for diagnostics and OTA updates. The firmware was structured so it can be reused inside other bottles or vehicles, each with a different
+yaml config. See link [DESIGN.md](docs/DESIGN.md) for more details.
 
 ## Layout
 
@@ -26,9 +28,20 @@ git submodule with two more levels of nested submodules: clone with `--recurse-s
 
 ```sh
 source tools/env.sh                   # IDF environment with the Python 3.12 venv
-idf.py -DHH_SITE=bench build          # HH_SITE = a file in config/, or empty for none
+idf.py -DHH_SITE=bench build          # HH_SITE = a file in config/, or empty for none; cached, so always pass it
 tools/check.sh                        # clang-format, host tests, firmware build, partition table check
 ```
+
+## First flash of a new board
+
+Over USB-C; writes the bootloader, partition table and app (wipes both slots on a board already in service):
+
+```sh
+source tools/env.sh && idf.py -DHH_SITE=<site> build
+idf.py -p <port> flash monitor        # /dev/ttyACM0 on Linux, /dev/cu.usbmodem* on macOS; Ctrl-] exits
+```
+
+Then open `http://<board-ip>/` and check the Status card shows `self-test pass`.
 
 ## Updating a board
 
@@ -39,8 +52,10 @@ python3 -m http.server 8070 --bind <host-ip> --directory build
 mosquitto_pub -h <broker> -q 1 -t '<root>/cmd/ota' -m '{"url":"http://<host-ip>:8070/hotel_monitor_fw.bin"}'
 ```
 
-`POST /api/ota` on the web UI does the same. A new image must pass its self-test within
-`ota.self_test_timeout_s` or the board returns to the previous slot; `{"action":"boot_previous"}` on `cmd/ota`
+`POST /api/ota` does the same, and so does *Update from URL* on the web page's OTA tab, which follows the update
+and reports the outcome: success only once the board is back on the new slot and has passed its self-test
+(DESIGN.md §4.3). A new image must pass its self-test within
+120 s or the board returns to the previous slot; `{"action":"boot_previous"}` on `cmd/ota`
 (or `POST /api/ota/boot_previous`) switches back by hand. Images accept the project names `hotel_monitor_fw`,
 `herc_hotel_fw` and `herc_hotel_p4`; a board still running an image built before the 2026-11-05 rename accepts
 only the last two and must be updated over serial once.
@@ -66,8 +81,14 @@ Bench: board 192.168.65.148, broker, HTTP server, `rmw_zenohd` and SNTP (chrony:
 
 Lab (`-DHH_SITE=lab`): board on the office LAN by DHCP (192.168.1.98 on 2026-12-10), A2D test board 192.168.1.131,
 Linux workstation 192.168.1.28 (a DHCP lease: rebuild if it changes) running the broker (`docker start hh-mosquitto`,
-eclipse-mosquitto bound to 192.168.1.28:1883) and a native Lyrical `rmw_zenohd` on 7447; SNTP from 216.239.35.0. The
-broker must be up when a new image boots: the self-test needs its MQTT acknowledgement.
+eclipse-mosquitto bound to 192.168.1.28:1883) and a native Lyrical `rmw_zenohd` on 7447; SNTP from 216.239.35.0.
+
+Nautilus (`-DHH_SITE=nautilus`): namespace `/herc/hotel`, broker 10.1.70.53:1883 and `rmw_zenohd` 10.1.70.10:7447
+(reported, not live-verified), SNTP 10.1.70.2 (confirmed). The board takes its address by DHCP (netsrv1 is reported to
+serve DHCP on every VLAN; a lease on the ROV VLAN is not yet confirmed) with hostname `hotel-<last 3 MAC bytes>`;
+find it from the lease or the retained `herc/hotel/status/boot` message. Check the image before handing it over: the
+`fw` field must end in `-nautilus`. A Nautilus image can be installed by OTA away from the ship: the broker and
+router are not self-test criteria, so it is kept and reports them as not connected until it is on the ship LAN.
 
 ## Configuration
 
@@ -75,3 +96,8 @@ Build-time only. `config/default.yaml` (44 keys: names, network, transports, ena
 serial framing, ring) plus the site overlay chosen by `HH_SITE` are embedded and read once at boot. To
 change a value on a board, edit the YAML, rebuild and update over OTA. Topic names, rates and ADC settings
 are fixed in firmware (`hh_config_apply_fixed`, DESIGN.md §3).
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE). Code under `third_party/` keeps its own licenses, listed in
+[third_party/VENDOR.md](third_party/VENDOR.md).

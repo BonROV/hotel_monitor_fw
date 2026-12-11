@@ -22,7 +22,7 @@ void bsp_gpio_safe_init(void);
 /* ---- time ---- */
 uint64_t bsp_time_ms(void);                      /* monotonic since boot */
 void bsp_time_sntp_start(void);                  /* once an IP exists; idempotent */
-bool bsp_time_utc(int32_t *sec, uint32_t *nsec); /* false (and 0/0) when not synced */
+bool bsp_time_utc(int32_t *sec, uint32_t *nsec); /* false (and 0/0) until the first sync */
 void bsp_time_fill_health(hh_health_t *h);
 
 /* ---- NVS ---- */
@@ -149,6 +149,8 @@ hh_err_t bsp_ota_start(const char *url,
                        const char *sha256); /* HH_ERR_STATE busy, HH_ERR_INVALID not allowed */
 hh_err_t bsp_ota_boot_previous(void);
 void bsp_ota_fill_health(hh_health_t *h);
+/* Decision on the last OTA URL command, shown by GET /api/ota; `reason` NULL if accepted. */
+void bsp_ota_note_cmd(const char *id, bool accepted, const char *reason);
 int bsp_ota_status_json(char *out, size_t cap);
 hh_err_t bsp_ota_mark_valid(void);
 /* Rollback that works without bootloader support: make the other slot the boot partition, restart.

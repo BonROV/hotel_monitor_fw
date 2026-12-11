@@ -1,4 +1,5 @@
-/* Boot self-test: decides when a new image (or a trial configuration) has proven itself. */
+/* Boot self-test: decides when a new image has proven itself. The broker and the zenoh router are
+ * not criteria: the board stays reachable over HTTP without them, so their absence is a warning. */
 #ifndef HH_SELFTEST_H
 #define HH_SELFTEST_H
 
@@ -11,10 +12,6 @@ typedef struct
     bool link_up;
     bool ip_ok;
     bool httpd_ok;
-    bool mqtt_enabled;
-    bool mqtt_boot_acked; /* PUBACK received for status/boot */
-    bool zenoh_enabled;
-    bool zenoh_up;
     bool sampler_present;   /* false until the sampler exists (Phase 3) */
     uint32_t sweeps;        /* completed I2C sweeps */
     uint32_t stable_ms;     /* continuous progress from every WDT-subscribed task */
