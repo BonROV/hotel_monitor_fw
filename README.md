@@ -2,7 +2,9 @@
 
 Sensor-agnostic housekeeping firmware for the Herc Hotel rev-c carrier (Waveshare ESP32-P4-Nano).
 It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 (Pico-ROS / zenoh-pico to
-`rmw_zenohd`) and over MQTT. Calibration happens topside.
+`rmw_zenohd`) at 10 Hz and over MQTT at 1 Hz. Calibration happens topside. The firmware also provides a simple web UI 
+for diagnostics and OTA updates. The firmware was structured so it can be reused inside other bottles or vehicles, each with a different
+yaml config. See link [DESIGN.md](docs/DESIGN.md) for more details.
 
 ## Layout
 
@@ -39,7 +41,9 @@ python3 -m http.server 8070 --bind <host-ip> --directory build
 mosquitto_pub -h <broker> -q 1 -t '<root>/cmd/ota' -m '{"url":"http://<host-ip>:8070/hotel_monitor_fw.bin"}'
 ```
 
-`POST /api/ota` on the web UI does the same. A new image must pass its self-test within
+`POST /api/ota` does the same, and so does *Update from URL* on the web page's OTA tab, which follows the update
+and reports the outcome: success only once the board is back on the new slot and has passed its self-test
+(DESIGN.md §4.3). A new image must pass its self-test within
 `ota.self_test_timeout_s` or the board returns to the previous slot; `{"action":"boot_previous"}` on `cmd/ota`
 (or `POST /api/ota/boot_previous`) switches back by hand. Images accept the project names `hotel_monitor_fw`,
 `herc_hotel_fw` and `herc_hotel_p4`; a board still running an image built before the 2026-11-05 rename accepts

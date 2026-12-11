@@ -189,6 +189,13 @@ static void publish_result(const hh_cmd_t *cmd, bool accepted, const char *reaso
              reason != NULL ? " " : "", reason != NULL ? reason : "");
 }
 
+/* Also kept for GET /api/ota; duplicates do not come through here. */
+static void ota_url_result(const hh_cmd_t *cmd, bool accepted, const char *reason)
+{
+    bsp_ota_note_cmd(cmd->id, accepted, reason);
+    publish_result(cmd, accepted, reason);
+}
+
 /* Side-effecting commands with an id are executed once per id within a small window. */
 static bool duplicate_id(const hh_cmd_t *cmd)
 {
@@ -243,11 +250,11 @@ static void handle_cmd(const hh_cmd_t *cmd)
         case HH_CMD_OTA_URL:
             if (unverified)
             {
-                publish_result(cmd, false, "unverified");
+                ota_url_result(cmd, false, "unverified");
                 return;
             }
             rc = bsp_ota_start(cmd->url, cmd->sha256);
-            publish_result(cmd, rc == HH_OK,
+            ota_url_result(cmd, rc == HH_OK,
                            rc == HH_ERR_STATE     ? "busy"
                            : rc == HH_ERR_INVALID ? "url_not_allowed"
                            : rc != HH_OK          ? "task_create"

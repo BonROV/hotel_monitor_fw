@@ -26,6 +26,14 @@ input.lbl{width:100%;min-width:140px;background:#0d0f12;color:var(--fg);border:1
 button.act.danger{background:var(--bad)}button.act.plain{background:#2a2f36;color:var(--fg)}
 pre{background:#0d0f12;border:1px solid #2a2f36;border-radius:6px;padding:8px;overflow:auto;font-size:12px;white-space:pre-wrap}
 img.cam{width:100%;background:#000;border-radius:6px}.mut{color:var(--mut)}
+.steps{list-style:none;margin:0;padding:0}.steps li{position:relative;padding:3px 0 3px 22px;color:var(--mut)}
+.steps li::before{content:'·';position:absolute;left:5px}
+.steps li.s-run{color:var(--fg)}.steps li.s-run::before{content:'…';color:var(--acc)}
+.steps li.s-ok{color:var(--fg)}.steps li.s-ok::before{content:'✓';color:var(--ok)}
+.steps li.s-bad{color:var(--fg)}.steps li.s-bad::before{content:'✗';color:var(--bad)}
+.steps li.s-unk{color:var(--fg)}.steps li.s-unk::before{content:'?';color:var(--warn)}
+progress{width:100%;height:8px;margin-top:8px}
+#otamsg{margin:10px 0 0;padding:8px 10px;border:1px solid currentColor;border-radius:6px;white-space:pre-line}
 </style>
 </head>
 <body>
@@ -50,14 +58,18 @@ img.cam{width:100%;background:#000;border-radius:6px}.mut{color:var(--mut)}
  <img class="cam" id="camimg" alt="snapshot">
 </section>
 <section id="ota">
- <pre id="otastat"></pre>
  <div class="row"><input type="text" id="otaurl" placeholder="http://host:port/hotel_monitor_fw.bin"><button class="act" id="otastart">Update from URL</button></div>
+ <div class="card" id="otaflow" hidden><h2>Update</h2><ul class="steps" id="otasteps"></ul><progress id="otabar" max="100" value="0" hidden></progress><p id="otamsg" hidden></p></div>
  <div class="row"><button class="act plain" id="otaprev">Boot previous image</button><button class="act danger" id="reboot">Reboot</button></div>
+ <pre id="otastat"></pre>
 </section>
 </main>
 <script>
 const $=s=>document.querySelector(s);
-const J=(u,o)=>fetch(u,o).then(async r=>{const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}return{ok:r.ok,status:r.status,text:t,json:j,h:r.headers}});
+const OT={poll:1000,wait:2000,http:3000,decide:10000,lost:180000}; /* ms; lost = 120 s self-test + restarts */
+const tmo=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
+/* No cache, with timeout: a request hung by a restart blocks identical ones behind it. */
+const J=(u,o)=>fetch(u,{cache:'no-store',signal:tmo(OT.http),...o}).then(async r=>{const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}return{ok:r.ok,status:r.status,text:t,json:j,h:r.headers}});
 const post=(u,b,ct='application/json')=>J(u,{method:'POST',headers:{'Content-Type':ct},body:b});
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.tab));if(b.dataset.tab==='cfg')loadStored();if(b.dataset.tab==='ota')loadOta();});
 const row=(k,v,c='')=>`<tr><td>${k}</td><td class="${c}">${v}</td></tr>`;
@@ -87,13 +99,140 @@ async function tick(){
 }
 let lastOk=0;
 function ageTick(){const a=lastOk?Math.round((Date.now()-lastOk)/1000):null;const bad=a==null||a>5;document.querySelector('header').classList.toggle('stale',bad);$('#clock').textContent=a==null?'no data yet':bad?`NO DATA for ${a} s`:`updated ${new Date(lastOk).toLocaleTimeString()}`;}
-async function safeTick(){try{await tick()}catch(e){console.warn('tick',e)}ageTick();}
+let ticking=false; /* one status poll at a time */
+async function safeTick(){if(ticking)return;ticking=true;try{await tick()}catch(e){console.warn('tick',e)}ticking=false;ageTick();}
 async function loadLabels(){const r=await J('/api/labels');if(!r.json)return;for(const [port,chs] of Object.entries(r.json.analog))for(const [ch,l] of Object.entries(chs)){const i=document.querySelector(`input.lbl[data-k="${port}/${ch}"]`);if(i&&document.activeElement!==i)i.value=l;}}
 async function saveLabel(i){const [port,ch]=i.dataset.k.split('/');const r=await post('/api/labels',JSON.stringify({analog:{[port]:{[ch]:i.value.trim()}}}));$('#labelmsg').textContent=r.ok?`saved ${i.dataset.k}`:`label ${i.dataset.k}: ${r.status} ${r.text}`;if(r.ok)i.value=r.json.analog[port][ch];}
 document.querySelectorAll('button[data-ring]').forEach(b=>b.onclick=async()=>{const r=await post('/api/ring',b.dataset.ring);$('#ringmsg').textContent=r.ok?'':`ring: ${r.status} ${r.text}`;tick();});
 let camTimer=null;$('#camtoggle').onclick=()=>{if(camTimer){clearInterval(camTimer);camTimer=null;$('#camtoggle').textContent='Start polling';return}const load=()=>{const t=performance.now();$('#camimg').src='/snapshot.jpg?t='+Date.now();$('#camimg').onload=()=>$('#camstat').textContent=`${Math.round(performance.now()-t)} ms`;};load();camTimer=setInterval(load,1000);$('#camtoggle').textContent='Stop polling'};
-async function loadOta(){const r=await J('/api/ota');$('#otastat').textContent=r.json?JSON.stringify(r.json,null,1):r.text}
-$('#otastart').onclick=async()=>{const u=$('#otaurl').value.trim();if(!u)return;$('#otastat').textContent=(await post('/api/ota',JSON.stringify({url:u}))).text;setTimeout(loadOta,1500)};
+async function loadOta(){const r=await J('/api/ota').catch(()=>null);$('#otastat').textContent=!r?'no answer from the board':r.json?JSON.stringify(r.json,null,1):r.text}
+/* ---- Update from URL: only report what the board said; silence is unknown ---- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const G=(u,k)=>J(u).then(r=>r.ok&&r.json&&r.json[k]?r.json:null,()=>null); /* null = no usable answer */
+const STEPS={before:'Record what is running',request:'Send the request',download:'Download',verify:'Verify the image',reboot:'Restart into the new image',selftest:'Self-test'};
+const POST_WHY={range:'the URL must start with http:// or https://, contain no spaces and be shorter than 256 characters',missing:'no URL was given',queue_full:'the board is busy with other commands; try again in a few seconds',oversize:'the request is too long for the board',parse:'the board could not read the request',unknown_key:'the board could not read the request'};
+const CMD_WHY={unverified:'the image now running has not passed its self-test yet, and the board takes no update until it has',busy:'another update is already running on the board',url_not_allowed:'that address is not one of the update sources this board allows',task_create:'the board could not start its update task'};
+const DL_WHY={ESP_ERR_HTTP_CONNECT:'the board could not connect to the server',ESP_FAIL:'the board could not get the file from the server (wrong path, a server error or a dropped connection)',incomplete:'the connection closed before the whole file arrived',image_desc:'the file does not start with a firmware image header',ESP_ERR_INVALID_VERSION:'the image was built for a different chip',ESP_ERR_OTA_VALIDATE_FAILED:'the downloaded image failed its integrity check',ESP_ERR_NO_MEM:'the board ran out of memory',task_create:'the board could not start its update task'};
+const REJ_WHY={project_name:'the file is firmware for a project this board does not accept',sha256:'the downloaded image does not match the SHA-256 given with the request'};
+const ST_WHY={mqtt_puback:'the MQTT broker did not acknowledge the boot message (is the broker up and reachable?)',link:'no Ethernet link',ip:'no IP address',httpd:'the web server did not start',config:'the configuration did not load',zenoh_session:'no zenoh session with the router',sweeps:'the sampler completed too few sweeps',heap:'too little free memory',stable_window:'a task stopped making progress',forced:'this is a test build that always fails'};
+const why=(m,k)=>m[k]?`${m[k]} [${k}]`:`${k||'no reason given'}`;
+function step(k,c,t){const li=$(`#otasteps li[data-s="${k}"]`);li.className=c;if(t!=null)li.textContent=t}
+function say(c,t){const m=$('#otamsg');m.className=c;m.textContent=t;m.hidden=!t}
+let otaTok=0;
+async function otaRun(url){
+ const tok=++otaTok,live=()=>tok===otaTok,btn=$('#otastart'),bar=$('#otabar');
+ let cur='before',last='nothing was sent';
+ const at=(k,t)=>{cur=k;step(k,'s-run',t)},done=(k,t)=>step(k,'s-ok',t);
+ const fin=(c,t,keep)=>{if(!keep)step(cur,c==='ok'?'s-ok':c==='bad'?'s-bad':'s-unk');bar.hidden=true;say(c,t);btn.disabled=false;loadOta()};
+ btn.disabled=true;bar.hidden=true;say('','');$('#otaflow').hidden=false;
+ $('#otasteps').innerHTML=Object.entries(STEPS).map(([k,t])=>`<li data-s="${k}">${t}</li>`).join('');
+
+ /* 1. baseline */
+ at('before');
+ const s0=await G('/api/status','boot'),o0=await G('/api/ota','state');if(!live())return;
+ if(!s0||!o0)return fin('bad','The board did not answer, so nothing was sent. Check the connection and try again.');
+ const base={boot:s0.boot.boot_id,slot:s0.boot.partition,ver:s0.boot.fw_version,target:(o0.inactive||{}).label};
+ const tgt=base.target||'the other slot',onNew=b=>base.target?b.partition===base.target:b.partition!==base.slot;
+ done('before',`Before: ${base.slot} running ${base.ver}, boot id ${base.boot}. Update goes to ${tgt}.`);
+
+ /* 2. send; the id finds the board's decision on this request */
+ const id='web-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ at('request','Sending the request…');
+ const r=await post('/api/ota',JSON.stringify({url,id})).catch(()=>null);if(!live())return;
+ if(r&&!r.ok)return fin('bad',`Not started: ${why(POST_WHY,(r.json&&r.json.reason)||'HTTP '+r.status)}. No update was started.`);
+ const tSent=Date.now();
+ at('request',r?'Request received; waiting for the board to decide…':'No reply to the request; checking whether the board got it…');
+ last=r?'the board received the request':'the request was sent but got no reply';
+
+ let phase='run',seen=false,misses=0,sawReboot=false,sawNew=false,stFail=null,tFail=0,tPass=0,img=null,tLost=0,told=false,mode='',what='';
+ const lose=(m,w)=>{phase='wait';mode=m;what=w||'';tLost=Date.now();told=false;misses=0;bar.hidden=true;$('#otastat').textContent='no answer from the board'};
+ for(;;){
+  if(phase==='run'){ /* 3. same boot: follow /api/ota */
+   const o=await G('/api/ota','state');if(!live())return;
+   if(!o){if(++misses>=2)lose('lost',seen?'during the update':'before the board reported a decision')}
+   else if(o.boot_id!==base.boot){phase='after';misses=0;continue}
+   else{
+    misses=0;$('#otastat').textContent=JSON.stringify(o,null,1);
+    const c=o.last_cmd;
+    if(!seen&&c&&c.id===id){
+     if(c.result!=='accepted')return fin('bad',`Refused: ${why(CMD_WHY,c.reason)}. No update was started.`);
+     seen=true;done('request','Request accepted by the board');at('download','Downloading…');
+    }
+    if(!seen){
+     if(Date.now()-tSent>OT.decide)return fin('warn',r?`The board received the request but reported no decision on it within ${OT.decide/1000} s. Whether an update started is unknown; the board's own record is below.`:'The request got no reply and the board shows no record of it, so it probably never arrived. No update was seen to start.');
+    }else if(c&&c.id!==id&&c.result==='accepted'){
+     return fin('warn','Another update request was accepted after this one, so this one had already ended without a restart. Its result was replaced before this page read it; the record below belongs to the newer request.');
+    }else{
+     if(o.image)img=o.image;
+     const v=img?` ${img.version}`:'';
+     if(o.state==='downloading'){bar.hidden=false;bar.value=o.progress_pct;at('download',`Downloading${v} from ${o.url_host}: ${o.progress_pct} %`);last=`downloading, ${o.progress_pct} %`}
+     else if(o.state==='verifying'){bar.hidden=true;done('download',`Downloaded${v}`);at('verify','Verifying the image…');last='download complete, image being verified'}
+     else if(o.state==='rebooting'){bar.hidden=true;done('download',`Downloaded${v}`);done('verify','Image verified by the board');at('reboot',`Restarting into ${tgt}…`);sawReboot=true;last=`the board verified the image and said it was restarting into ${tgt}`;lose('reboot');continue}
+     else if(o.state==='failed'||o.state==='rejected'){
+      if(o.progress_pct===100){done('download',`Downloaded${v}`);cur='verify'}
+      const s=await G('/api/status','boot');if(!live())return;
+      const head=o.state==='failed'?`Update failed: ${why(DL_WHY,o.error)}.`:`Image rejected: ${why(REJ_WHY,o.error)}${o.error==='project_name'&&img?` ("${img.project}")`:''}.`;
+      const still=!s?' The board did not answer when asked what it is running now.':s.boot.boot_id===base.boot&&s.boot.partition===base.slot?` The board is still running ${base.slot} (${base.ver}); it did not restart.`:` The board now reports ${s.boot.partition} running ${s.boot.fw_version}, boot id ${s.boot.boot_id}, which is not what was recorded before the update.`;
+      const ina=o.inactive||{},gone=ina.label&&ina.project==null?` ${ina.label} no longer holds a bootable image, so Boot previous image is unavailable until an update succeeds.`:'';
+      return fin('bad',head+still+gone);
+     }
+     else return fin('warn',`The board accepted the request but reports update state "${o.state}", which this page does not expect. The outcome is unknown; the board's own record is below.`);
+    }
+   }
+   await sleep(OT.poll);
+  }else if(phase==='wait'){ /* 4. board away */
+   const s=await G('/api/status','boot');if(!live())return;
+   if(s&&(s.boot.boot_id!==base.boot||mode!=='reboot')){
+    phase=s.boot.boot_id!==base.boot?'after':'run';say('','');loadOta();if(told){told=false;btn.disabled=true}continue}
+   const n=Math.round((Date.now()-tLost)/1000);
+   if(Date.now()-tLost>OT.lost){
+    if(!told){told=true;step(cur,'s-unk');btn.disabled=false}
+    say('warn',`No answer from the board for ${n} s. The outcome is unknown: it may still be restarting, it may have rolled back, or it may be off the network. Last known: ${last}. This page keeps trying; the board's status/boot topic and its serial console also show what is running.`);
+   }
+   else if(mode==='reboot')step('reboot','s-run',`Restarting into ${tgt}… waiting for the board (${n} s)`);
+   else if(mode==='rollback')say('warn',`The new image failed its self-test: ${why(ST_WHY,stFail)}. Waiting for the board to return to ${base.slot} (${n} s).`);
+   else say('warn',`Contact lost ${what}. The outcome is not known yet; trying to reach the board (${n} s). Last known: ${last}.`);
+   await sleep(OT.wait);
+  }else{ /* 5. new boot id: check slot, version, self-test */
+   const s=await G('/api/status','boot');if(!live())return;
+   if(!s){if(++misses>=2)lose(stFail?'rollback':'lost','after the restart');await sleep(OT.poll);if(!live())return;continue}
+   misses=0;const b=s.boot,v=img?` ${img.version}`:'';
+   if(onNew(b)){
+    sawNew=true;done('request','Request accepted by the board');done('download',`Downloaded${v}`);done('verify','Image verified by the board');
+    done('reboot',`Restarted into ${b.partition}: boot id ${base.boot} → ${b.boot_id}`);cur='selftest';
+    if(img&&b.fw_version!==img.version)return fin('bad',`The board restarted into ${b.partition}, but it runs ${b.fw_version}, not the downloaded ${img.version}. That is not the image this page sent; not reporting success.`);
+    if(b.self_test==='pending'){at('selftest',`Self-test running on ${b.fw_version} (board up ${(s.health||{}).uptime_s} s)`);last=`new image ${b.fw_version} running on ${b.partition}, self-test not finished`}
+    else if(b.self_test==='pass'){
+     const facts=`Boot id: ${base.boot} → ${b.boot_id}\nRunning slot: ${b.partition} (was ${base.slot})\nFirmware: ${b.fw_version} (was ${base.ver})`;
+     if(b.ota_state==='valid'){
+      done('selftest','Self-test passed; image marked valid');
+      return img?fin('ok',`Update confirmed.\n${facts}, matches the downloaded image\nSelf-test: passed, image marked valid`):fin('warn',`The board restarted into the new slot and passed its self-test, but this page did not capture the downloaded image's version, so the firmware version could not be checked.\n${facts}\nSelf-test: passed, image marked valid`,true);
+     }
+     tPass=tPass||Date.now();
+     if(Date.now()-tPass>OT.decide)return fin('warn',`Self-test passed on ${b.partition} (${b.fw_version}), but the image is still marked "${b.ota_state}", not valid. The board may leave it at the next restart; not reporting success.`);
+     at('selftest','Self-test passed; waiting for the image to be marked valid…');
+    }else{
+     stFail=b.self_test.replace(/^fail:/,'');tFail=tFail||Date.now();
+     step('selftest','s-bad',`Self-test failed: ${why(ST_WHY,stFail)}`);last=`the new image failed its self-test (${stFail})`;
+     if(Date.now()-tFail>2*OT.decide)return fin('bad',`The new image (${b.fw_version} on ${b.partition}) failed its self-test: ${why(ST_WHY,stFail)}. It is still running and has not gone back to ${base.slot}.`);
+     say('warn',`The new image failed its self-test: ${why(ST_WHY,stFail)}. The board should now return to ${base.slot}; waiting to confirm.`);
+    }
+   }else if(b.partition===base.slot){
+    if(b.fw_version!==base.ver)return fin('warn',`The board restarted on ${b.partition} but reports ${b.fw_version}, where ${base.ver} was running before. This page cannot explain that; the outcome is unknown.`);
+    const o=await G('/api/ota','state');if(!live())return;
+    const ina=(o&&o.inactive)||{},marked=['invalid','aborted'].includes(ina.ota_state);
+    const back=`The board is running the original image again: ${b.partition}, ${b.fw_version} (boot id ${b.boot_id}, reset reason ${b.reset_reason}).`;
+    const trial=b.ota_state==='valid'?'':` That image is marked "${b.ota_state}", not valid: it has to pass its own self-test again, and the board changes slot if it does not.`;
+    if(!(sawReboot||sawNew||marked))return fin('bad',`Not updated. The board restarted before the update finished. ${back} Whether the new image ever started is not known.${trial}`);
+    const cause=stFail?`The new image failed its self-test: ${why(ST_WHY,stFail)}.`:ina.ota_state==='invalid'?'The new image failed its self-test; the board went back before this page could read the reason.':ina.ota_state==='aborted'?'The new image restarted before it finished its self-test, so the bootloader abandoned it.':sawNew?'The new image started but did not stay up; this page did not see why.':'The new image never answered this page.';
+    return fin('bad',`Rolled back. ${cause} ${back}${marked?` The board has marked ${ina.label} "${ina.ota_state}" and will not boot it again.`:''}${trial}`);
+   }else return fin('warn',`The board restarted on ${b.partition} (${b.fw_version}), which is neither the slot it was running (${base.slot}) nor the update target (${tgt}). The outcome is unknown.`);
+   await sleep(OT.poll); /* a failed self-test shows for ~1 s */
+  }
+  if(!live())return;
+ }
+}
+$('#otastart').onclick=()=>{const u=$('#otaurl').value.trim();if(u)otaRun(u).catch(e=>{console.warn('ota',e);say('warn',`This page hit an error while following the update (${e.message}). The outcome is unknown from here; reload and check the Status card.`);$('#otastart').disabled=false})};
 $('#otaprev').onclick=async()=>{if(confirm('Boot the other image slot?'))$('#otastat').textContent=(await post('/api/ota/boot_previous','{}')).text};
 $('#reboot').onclick=async()=>{if(confirm('Reboot the board?'))$('#otastat').textContent=(await post('/api/reboot','{"reboot":true}')).text};
 safeTick();setInterval(safeTick,1000);setInterval(ageTick,1000);
