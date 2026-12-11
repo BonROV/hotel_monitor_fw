@@ -48,7 +48,7 @@ enable_testing()
 
 function(hh_add_test name)
     add_executable(${name} ${ARGN})
-    target_link_libraries(${name} PRIVATE unity hh_app hh_warnings)
+    target_link_libraries(${name} PRIVATE unity hh_app hh_warnings m) # libm is separate on Linux
     target_compile_definitions(${name} PRIVATE HH_CONFIG_DIR="${HH_ROOT}/config"
                                                HH_ROS_GOLDEN_DIR="${HH_ROOT}/tests/golden")
     add_test(NAME ${name} COMMAND ${name})

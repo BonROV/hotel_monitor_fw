@@ -12,7 +12,7 @@ It publishes raw, uncalibrated port data as `io_interfaces` messages over ROS 2 
 | `app/` | portable logic and the ADS1115 driver: no SDK headers, host-tested |
 | `bsp/` | ESP-IDF side: board pins, tasks, MQTT, zenoh, HTTP, OTA, camera |
 | `third_party/` | vendored code and the ROS stack submodule (`picoros`: the picoros-espidf-component, which nests Pico-ROS + zenoh-pico + Micro-CDR), with `VENDOR.md` (sources, pins, licences) |
-| `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `nautilus.yaml`) |
+| `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `lab.yaml`, `nautilus.yaml`) |
 | `tests/` | host unit tests and golden CDR files |
 | `tools/` | `env.sh`, `check.sh`, ROS type generation and the Lyrical/rmw_zenohd container, soak and acceptance drivers |
 | `docs/` | `DESIGN.md` (hardware, configuration, interfaces, timing, test evidence), `ROS_TRANSPORT.md` (ROS stack provenance and internals), `TOPSIDE_CHANGES.md`, `EMBEDDED_FIRMWARE_GUIDELINES.md` and `MQTT_CONTRACTS.md` (engineering rules; agent entry point is `AGENTS.md` at the root) |
@@ -63,6 +63,11 @@ idf.py -p /dev/cu.XXXX flash                                                # ev
 
 Bench: board 192.168.65.148, broker, HTTP server, `rmw_zenohd` and SNTP (chrony: `sudo /opt/homebrew/sbin/chronyd
 -f /opt/homebrew/etc/chrony.conf`) on the Mac at 192.168.65.108.
+
+Lab (`-DHH_SITE=lab`): board on the office LAN by DHCP (192.168.1.98 on 2026-12-10), A2D test board 192.168.1.131,
+Linux workstation 192.168.1.28 (a DHCP lease: rebuild if it changes) running the broker (`docker start hh-mosquitto`,
+eclipse-mosquitto bound to 192.168.1.28:1883) and a native Lyrical `rmw_zenohd` on 7447; SNTP from 216.239.35.0. The
+broker must be up when a new image boots: the self-test needs its MQTT acknowledgement.
 
 ## Configuration
 

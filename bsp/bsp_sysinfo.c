@@ -133,8 +133,14 @@ bool bsp_ota_image_verified(void)
 {
     esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
     const esp_partition_t *running = esp_ota_get_running_partition();
-    return running != NULL && esp_ota_get_state_partition(running, &st) == ESP_OK &&
-           st == ESP_OTA_IMG_VALID;
+    if (running == NULL)
+    {
+        return false;
+    }
+    /* No otadata entry: the image was written over serial (flash, erase-otadata), not by an OTA.
+     * The operator chose it, so it is not on trial and is never swapped for the other slot. */
+    esp_err_t e = esp_ota_get_state_partition(running, &st);
+    return e == ESP_ERR_NOT_FOUND || (e == ESP_OK && st == ESP_OTA_IMG_VALID);
 }
 
 void bsp_sysinfo_fill_boot(hh_boot_info_t *b)

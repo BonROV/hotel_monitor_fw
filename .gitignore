@@ -7,3 +7,4 @@ dependencies.lock.old
 __pycache__/
 *.pyc
 .DS_Store
+.vscode/

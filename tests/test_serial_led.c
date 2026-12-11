@@ -48,7 +48,7 @@ static void test_delimiter_mode(void)
     TEST_ASSERT_EQUAL_UINT(5, f.len); /* "BGF 1" pending */
 
     /* the pending partial frame is dropped once the line goes idle (not emitted as data) */
-    hh_framer_tick(&f, 1000 + cfg.serial.idle_gap_ms + 1, on_frame, NULL);
+    hh_framer_tick(&f, 1000u + cfg.serial.idle_gap_ms + 1u, on_frame, NULL);
     TEST_ASSERT_EQUAL_INT(1, n_got);
     TEST_ASSERT_EQUAL_UINT(0, f.len);
 
