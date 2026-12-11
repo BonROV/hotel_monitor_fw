@@ -182,7 +182,7 @@ reports `synced` (last sync within `max_age_s`), `last_sync_age_s` and `utc_ms`;
 the first sync and then stays UTC from the running clock, however old the last sync is (changed 2026-12-11: it used
 to return to 0 after `max_age_s`, 2 h, without a server). Verified on the bench against chrony on the Mac (2026-10-29, §6): a board that had run 8 h with no
 reachable server synchronised 4 min after the server appeared (lwIP retry back-off, no reboot), and the ROS
-`header.stamp` then matched the host clock within 1 s. Field SNTP server (`nautilus.yaml`): 10.1.70.2, netsrv1
+`header.stamp` then matched the host clock within 1 s. Field SNTP server (`herc-hotel.yaml`): 10.1.70.2, netsrv1
 (`ntp.nautilus.oet.org`), the ship's DNS/DHCP/NTP host, which holds .2 on every VLAN. **Confirmed** 2026-12-11:
 `ntpdate -q 10.1.70.2` over the ship VPN answered stratum 2, no-leap. Board sync against it not yet observed.
 

@@ -14,7 +14,7 @@ yaml config. See link [DESIGN.md](docs/DESIGN.md) for more details.
 | `app/` | portable logic and the ADS1115 driver: no SDK headers, host-tested |
 | `bsp/` | ESP-IDF side: board pins, tasks, MQTT, zenoh, HTTP, OTA, camera |
 | `third_party/` | vendored code and the ROS stack submodule (`picoros`: the picoros-espidf-component, which nests Pico-ROS + zenoh-pico + Micro-CDR), with `VENDOR.md` (sources, pins, licences) |
-| `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `lab.yaml`, `nautilus.yaml`) |
+| `config/` | `default.yaml` plus one overlay per site (`bench.yaml`, `lab.yaml`, `herc-hotel.yaml`) |
 | `tests/` | host unit tests and golden CDR files |
 | `tools/` | `env.sh`, `check.sh`, ROS type generation and the Lyrical/rmw_zenohd container, soak and acceptance drivers |
 | `docs/` | `DESIGN.md` (hardware, configuration, interfaces, timing, test evidence), `ROS_TRANSPORT.md` (ROS stack provenance and internals), `TOPSIDE_CHANGES.md`, `EMBEDDED_FIRMWARE_GUIDELINES.md` and `MQTT_CONTRACTS.md` (engineering rules; agent entry point is `AGENTS.md` at the root) |
@@ -83,11 +83,11 @@ Lab (`-DHH_SITE=lab`): board on the office LAN by DHCP (192.168.1.98 on 2026-12-
 Linux workstation 192.168.1.28 (a DHCP lease: rebuild if it changes) running the broker (`docker start hh-mosquitto`,
 eclipse-mosquitto bound to 192.168.1.28:1883) and a native Lyrical `rmw_zenohd` on 7447; SNTP from 216.239.35.0.
 
-Nautilus (`-DHH_SITE=nautilus`): namespace `/herc/hotel`, broker 10.1.70.53:1883 and `rmw_zenohd` 10.1.70.10:7447
+Herc hotel bottle on Nautilus (`-DHH_SITE=herc-hotel`): namespace `/herc/hotel`, broker 10.1.70.53:1883 and `rmw_zenohd` 10.1.70.10:7447
 (reported, not live-verified), SNTP 10.1.70.2 (confirmed). The board takes its address by DHCP (netsrv1 is reported to
 serve DHCP on every VLAN; a lease on the ROV VLAN is not yet confirmed) with hostname `hotel-<last 3 MAC bytes>`;
 find it from the lease or the retained `herc/hotel/status/boot` message. Check the image before handing it over: the
-`fw` field must end in `-nautilus`. A Nautilus image can be installed by OTA away from the ship: the broker and
+`fw` field must end in `-herc-hotel`. A `herc-hotel` image can be installed by OTA away from the ship: the broker and
 router are not self-test criteria, so it is kept and reports them as not connected until it is on the ship LAN.
 
 ## Configuration

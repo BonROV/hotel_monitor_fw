@@ -1,5 +1,5 @@
 # Pull requests: host tests and a firmware build per site.
-# Tags (v*): the same, then the binaries are attached to the GitHub release.
+# Tags (v*): the same, then the herc-hotel binaries are attached to the GitHub release.
 name: ci
 
 on:
@@ -10,12 +10,14 @@ on:
 jobs:
   host-tests:
     runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.1   # the tests compile cJSON from $IDF_PATH
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - run: |
+      - shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
           cmake -S tests -B build-host -G Ninja
           cmake --build build-host
           ctest --test-dir build-host --output-on-failure
@@ -27,7 +29,7 @@ jobs:
       contents: write   # attach files to the release
     strategy:
       matrix:
-        site: [bench, lab, nautilus]
+        site: [bench, lab, herc-hotel]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,7 +51,7 @@ jobs:
         with:
           name: firmware-${{ matrix.site }}
           path: out/
-      - if: startsWith(github.ref, 'refs/tags/')
+      - if: startsWith(github.ref, 'refs/tags/') && matrix.site == 'herc-hotel'   # bench and lab are dev setups
         uses: softprops/action-gh-release@v2
         with:
           files: out/*
