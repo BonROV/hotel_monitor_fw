@@ -32,6 +32,17 @@ idf.py -DHH_SITE=bench build          # HH_SITE = a file in config/, or empty fo
 tools/check.sh                        # clang-format, host tests, firmware build, partition table check
 ```
 
+## First flash of a new board
+
+Over USB-C; writes the bootloader, partition table and app (wipes both slots on a board already in service):
+
+```sh
+source tools/env.sh && idf.py -DHH_SITE=<site> build
+idf.py -p <port> flash monitor        # /dev/ttyACM0 on Linux, /dev/cu.usbmodem* on macOS; Ctrl-] exits
+```
+
+Then open `http://<board-ip>/` and check the Status card shows `self-test pass`.
+
 ## Updating a board
 
 Boards update over Ethernet. Serve `build/` and send the URL:
