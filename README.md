@@ -32,6 +32,18 @@ idf.py -DHH_SITE=bench build          # HH_SITE = a file in config/, or empty fo
 tools/check.sh                        # clang-format, host tests, firmware build, partition table check
 ```
 
+## Installing a release
+
+Each [release](https://github.com/BonROV/hotel_monitor_fw/releases) carries the `herc-hotel` build; no ESP-IDF needed.
+
+```sh
+sha256sum -c hotel_monitor_fw-herc-hotel.sha256
+# new board, USB-C (pip install esptool); wipes both slots:
+esptool.py --chip esp32p4 -p <port> write_flash 0x0 hotel_monitor_fw-herc-hotel-full.bin
+# running board, Ethernet: serve the file, then paste its URL into the web page's OTA tab
+python3 -m http.server 8070 --bind <host-ip>      # http://<host-ip>:8070/hotel_monitor_fw-herc-hotel.bin
+```
+
 ## First flash of a new board
 
 Over USB-C; writes the bootloader, partition table and app (wipes both slots on a board already in service):
