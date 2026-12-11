@@ -22,7 +22,7 @@ void bsp_gpio_safe_init(void);
 /* ---- time ---- */
 uint64_t bsp_time_ms(void);                      /* monotonic since boot */
 void bsp_time_sntp_start(void);                  /* once an IP exists; idempotent */
-bool bsp_time_utc(int32_t *sec, uint32_t *nsec); /* false (and 0/0) when not synced */
+bool bsp_time_utc(int32_t *sec, uint32_t *nsec); /* false (and 0/0) until the first sync */
 void bsp_time_fill_health(hh_health_t *h);
 
 /* ---- NVS ---- */

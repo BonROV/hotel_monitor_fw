@@ -85,7 +85,7 @@ constants in §1 are for topside use only.
 | `state/nav_leds` | `io_interfaces/RawDigitalArray` | on change + 10 s | ch0 port, ch1 stbd; `true` = LED on (GPIO low); no command path in v1 |
 | `/diagnostics` (absolute) | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Four statuses, named `<ns without '/'>: <component>` with `hardware_id` = the same namespace string (`herc/hotel`), so a board swap keeps the names; the MAC-derived device name and the firmware version are key-values of `system`. `leak` (ERROR on WET, WARN on unknown, per-channel state), `bender` (when the parser is on: ERROR on a device fault, STALE with no frames, WARN when only unparsable frames arrive; per-channel kΩ, `bad_frames`; kΩ thresholds are topside policy), `adc` (one status: WARN when an enabled port's ADC is absent — no 24 V on J3/J4 — or has bus errors; `j1..j4` ok/absent/disabled, `errors`), `system` (WARN until self-test passes or while MQTT is down; `device`, `fw`, `uptime_s`, `internal_free`, `sweeps`, `overruns`, `mqtt`, `pub_fail`, `env`, `serial_drops`) |
 
-`header.stamp` is sweep start in UTC once SNTP has synchronised (`health.sntp.synced`), otherwise 0.
+`header.stamp` is sweep start in UTC from the first SNTP sync on, 0 before it; a stale sync shows in `health.sntp` only.
 `header.frame_id` is empty on every topic: no tf frame is claimed for environmental and power readings. Data
 topics sit directly under the namespace; MQTT keeps `status/{online,boot,health,ota}` for board status as distinct
 from channel data. RIHS01 type hashes are generated in the Lyrical container and checked in `tests/`.
@@ -105,7 +105,7 @@ from channel data. RIHS01 type hashes are generated in the Lyrical container and
 | `bender/ch{N}/state` | 0 | `valid, channel_id, status (1 ok / 0 fault), fault, resistance_kohm, period_us, high_us, duty_permille`; one per accepted frame, nulls once when a channel goes stale |
 | `state/ring`, `state/nav_leds`, `config/leak`, `status/ota` | 1 / R | state readback; OTA progress and result |
 | `event/cmd_result` | 1 | `{id?, cmd, result: accepted|rejected, reason, source}` for reboot/OTA and for rejected ring commands; an accepted ring command is acknowledged by the immediate `state/ring` publish |
-| `cmd/ring`, `cmd/ota`, `cmd/reboot` (subscribe) | — | JSON ≤256 B (ota 384), known keys only, finite numbers; retained and fragmented deliveries rejected; everything but `boot_previous` rejected while the image is unverified |
+| `cmd/ring`, `cmd/ota`, `cmd/reboot` (subscribe) | — | JSON ≤256 B (ota 384), one flat object (nested objects or arrays rejected as `parse`), known keys only, finite numbers; retained and fragmented deliveries rejected; everything but `boot_previous` rejected while the image is unverified |
 
 ### 4.3 HTTP (port 80, no authentication — trusted network only, banner on `/`)
 
@@ -121,7 +121,7 @@ camera `/snapshot.jpg` and the `/focus` lens-adjustment page. Twelve routes.
 characters, blank by default). They are stored in NVS namespace `labels` (one key per channel, `a<port>c<ch>`), separate
 from the build-time configuration, and are display annotations only: nothing in sampling, publishing, leak logic or the
 transports reads them, they never appear in MQTT or ROS payloads, and the firmware behaves identically with NVS erased.
-Anything that would change behaviour belongs in the YAML and a rebuild, or topside; it does not go in NVS. Mutating requests require `Content-Type: application/json`.
+Anything that would change behaviour belongs in the YAML and a rebuild, or topside; it does not go in NVS. Every mutating request, `boot_previous` included, requires `Content-Type: application/json`.
 
 **OTA feedback.** `POST /api/ota` answers `202` when queued; the supervisor decides within 1 s. `GET /api/ota` adds
 `boot_id`, `last_cmd` (`id`, `result`, `reason`; a duplicate `id` is not recorded) and `image` (`project`, `version`
@@ -155,6 +155,18 @@ stays 0 and `pub_fail` counts only during long outages, known gap); unpowered is
 periodic re-detection; broker frozen 45 s (SIGSTOP) → MQTT disconnect noticed at +15 s, zenoh and sampling
 unaffected, reconnected within 5 s of resume, same `boot_id`.
 
+**Self-test (new image → `valid`):** config loaded, link, IP, HTTP server, heap, then 30 s with every task making
+progress; 120 s limit. The MQTT broker and the zenoh router are **not** criteria (changed 2026-12-11; an MQTT
+acknowledgement used to be required): an image is kept when they are unreachable, e.g. flashed on another network.
+Their absence is a warning: a log line, `health.mqtt.connected` / `health.zenoh.state`, ROS `system` WARN and the OTA
+page's outcome. The board stays reachable over HTTP for another update or `boot_previous`. Consequence: an image whose
+MQTT or zenoh addresses are wrong is kept and has to be corrected by a further update over HTTP.
+
+**OTA `sha256` (optional key of `cmd/ota`):** the SHA-256 of the served file (`sha256sum x.bin`); the digest appended
+to the image is also accepted. It is checked on the flashed bytes before the boot slot changes: on a mismatch the
+state is `rejected`, the running image stays `valid` and the first sector of the rejected image is erased so it
+cannot be booted (changed 2026-12-11, exercised on the lab board, §6).
+
 **Boot guard:** `bsp_boot_guard` counts boots of an **unverified** image only (NVS `hh_sys/boot_tries`); the fourth
 boot without a self-test pass switches to the other slot. A verified image (otadata state `valid`) clears the count
 and is not abandoned, however often it boots with the broker unreachable (fixed 2026-12-10: the count used to include
@@ -162,13 +174,13 @@ verified images). A serial-flashed image (`flash`, or after `erase-otadata`) is 
 v5.5.1 bootloader writes `valid` for the slot it falls back to (**confirmed** 2026-12-10); the firmware also treats a
 missing otadata entry as verified, a path that bootloader never leaves open (**not exercised**). **Limit (reported,
 from source):** with the original bootloader (no rollback), a failed OTA returns to the previous slot by re-pointing
-otadata, which marks that slot `new`, so the previously good image is on trial again; with the broker down both
-images fail their self-test and the board alternates between slots until the broker returns. The rollback-capable
+otadata, which marks that slot `new`, so the previously good image is on trial again. The rollback-capable
 bootloader keeps the previous slot `valid`.
 
 **Time:** `t_ms` is `esp_timer` monotonic. `time.sntp` (esp_netif_sntp, server from YAML) sets UTC; `health.sntp`
 reports `synced` (last sync within `max_age_s`), `last_sync_age_s` and `utc_ms`; ROS `header.stamp` is 0 until
-synced. Verified on the bench against chrony on the Mac (2026-10-29, §6): a board that had run 8 h with no
+the first sync and then stays UTC from the running clock, however old the last sync is (changed 2026-12-11: it used
+to return to 0 after `max_age_s`, 2 h, without a server). Verified on the bench against chrony on the Mac (2026-10-29, §6): a board that had run 8 h with no
 reachable server synchronised 4 min after the server appeared (lwIP retry back-off, no reboot), and the ROS
 `header.stamp` then matched the host clock within 1 s. Field SNTP server (`nautilus.yaml`): 10.1.70.2, netsrv1
 (`ntp.nautilus.oet.org`), the ship's DNS/DHCP/NTP host, which holds .2 on every VLAN. **Confirmed** 2026-12-11:
@@ -191,6 +203,7 @@ retired `herc_hotel_fw` repository; from `23570b0-bench` on they are commits of 
 
 | Date | Image | Test | Result |
 |---|---|---|---|
+| 2026-12-11 | `31b79bd-dirty-lab` | Review fixes, lab board (uncommitted tree). OTA from `e68a8ef-dirty-lab`: self-test pass at +33 s. Nested JSON (120–250 levels) on `POST /api/reboot`, `POST /api/labels`, `cmd/reboot` and `cmd/ring`: rejected, same `boot_id`. `POST /api/ota/boot_previous` without `Content-Type: application/json`: 415, no slot change. OTA with a wrong `sha256`: `rejected`, running slot still `valid`, inactive slot unreadable (`project: null`). OTA with `sha256sum` of the file: accepted, `valid` at +34 s. `tools/phase10_acceptance.py`: 54 checks, 0 failed (before the self-test change). Self-test without transports: OTA with the broker stopped → `valid` at +37 s, `health.mqtt.connected` false, still `valid` at +137 s; broker restarted → connected within 12 s and `status/boot` published, same `boot_id`. The router-absent case and the page's warning text were not exercised. `tools/check.sh` exit 0. **Not exercised:** `header.stamp` staying UTC past `max_age_s` without a server (needs 2 h); reboot commands after a rejected OTA were not sent, only the `valid` state read. | pass |
 | 2026-12-11 | `e68a8ef-dirty-lab` | OTA feedback, lab board. OTA from `e68a8ef-lab` by `POST /api/ota`: `valid` at +59 s. Then the board's own page in headless Chromium: bad path → "Update failed … [ESP_FAIL]", board unchanged; real update `ota_1` → `ota_0` → "Update confirmed" at 56 s, progress in 1 % steps. Supervisor stack free 2,076 B, 0 overruns. Not tested: rollback, refusal and contact-loss messages. | pass |
 | 2026-12-10 | `e68a8ef-lab` | Linux lab (`lab.yaml`, broker and native Lyrical `rmw_zenohd` 0.10.6 on 192.168.1.28, A2D test board 192.168.1.131), image built from commit `e68a8ef`, `tools/check.sh` passing (11 host tests, GCC 15). Boot guard: five reboots of the verified image with the broker stopped stayed on `ota_1`. Forced-fail OTA (`HH_TEST_FORCE_SELFTEST_FAIL`): the bad image got one boot, the bootloader rolled back, good image online again 12 s after going offline, still `valid`. `erase-otadata` over serial: the v5.5.1 bootloader itself wrote `valid` for `ota_0`, and that image (the forced-fail build) stayed in place with `fail:forced`; the firmware's own no-otadata rule was therefore not exercised. `tools/phase10_acceptance.py` with no arguments: 54 checks, J4 within −2.2…+6.3 LSB, J3 within −23.7 LSB, J1 within +5.6 LSB, 24 V removal → `absent` in 0.14 s, restore ≤ 0.79 s, leaks WET in ≤ 0.34 s, UART modes 1 and 2 byte-exact, `j4_analog` 9.99 Hz. Bender decode (50000 / 1200 / 75 fault / 500 kΩ); all channels `valid:false` 4.6 s after the test board stopped (3 runs, 0.1 s polling; 5 s timeout from the last frame). Ring command via MQTT, HTTP and ROS (on `74c2153-dirty-lab`, not repeated). Not tested: original (non-rollback) bootloader. | pass |
 | 2026-11-05 | `23570b0-bench` | First image from this repository (ROS stack from the picoros-espidf-component submodule, zenoh-pico 1.10.2 + ESP-IDF fixes, project renamed). Serial flash; self-test pass, zenoh session up at +5 s, MQTT and SNTP up, 14 topics, `j2_analog` 10 Hz, 7 min clean (no lease expiry, reconnect or watchdog). | pass |

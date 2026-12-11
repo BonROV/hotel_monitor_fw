@@ -114,7 +114,7 @@ const POST_WHY={range:'the URL must start with http:// or https://, contain no s
 const CMD_WHY={unverified:'the image now running has not passed its self-test yet, and the board takes no update until it has',busy:'another update is already running on the board',url_not_allowed:'that address is not one of the update sources this board allows',task_create:'the board could not start its update task'};
 const DL_WHY={ESP_ERR_HTTP_CONNECT:'the board could not connect to the server',ESP_FAIL:'the board could not get the file from the server (wrong path, a server error or a dropped connection)',incomplete:'the connection closed before the whole file arrived',image_desc:'the file does not start with a firmware image header',ESP_ERR_INVALID_VERSION:'the image was built for a different chip',ESP_ERR_OTA_VALIDATE_FAILED:'the downloaded image failed its integrity check',ESP_ERR_NO_MEM:'the board ran out of memory',task_create:'the board could not start its update task'};
 const REJ_WHY={project_name:'the file is firmware for a project this board does not accept',sha256:'the downloaded image does not match the SHA-256 given with the request'};
-const ST_WHY={mqtt_puback:'the MQTT broker did not acknowledge the boot message (is the broker up and reachable?)',link:'no Ethernet link',ip:'no IP address',httpd:'the web server did not start',config:'the configuration did not load',zenoh_session:'no zenoh session with the router',sweeps:'the sampler completed too few sweeps',heap:'too little free memory',stable_window:'a task stopped making progress',forced:'this is a test build that always fails'};
+const ST_WHY={link:'no Ethernet link',ip:'no IP address',httpd:'the web server did not start',config:'the configuration did not load',sweeps:'the sampler completed too few sweeps',heap:'too little free memory',stable_window:'a task stopped making progress',forced:'this is a test build that always fails'};
 const why=(m,k)=>m[k]?`${m[k]} [${k}]`:`${k||'no reason given'}`;
 function step(k,c,t){const li=$(`#otasteps li[data-s="${k}"]`);li.className=c;if(t!=null)li.textContent=t}
 function say(c,t){const m=$('#otamsg');m.className=c;m.textContent=t;m.hidden=!t}
@@ -206,6 +206,8 @@ async function otaRun(url){
      const facts=`Boot id: ${base.boot} → ${b.boot_id}\nRunning slot: ${b.partition} (was ${base.slot})\nFirmware: ${b.fw_version} (was ${base.ver})`;
      if(b.ota_state==='valid'){
       done('selftest','Self-test passed; image marked valid');
+      const h=s.health||{},l=s.links||{},down=[];if(l.mqtt&&l.mqtt.enabled&&!(h.mqtt||{}).connected)down.push(`MQTT broker ${l.mqtt.uri}`);if(l.zenoh&&l.zenoh.enabled&&(h.zenoh||{}).state!=='up')down.push(`zenoh router ${l.zenoh.locator}`);
+      if(img&&down.length)return fin('warn',`Update installed, but not connected to: ${down.join(', ')}. The image is kept; the board keeps retrying.\n${facts}, matches the downloaded image\nSelf-test: passed, image marked valid`,true);
       return img?fin('ok',`Update confirmed.\n${facts}, matches the downloaded image\nSelf-test: passed, image marked valid`):fin('warn',`The board restarted into the new slot and passed its self-test, but this page did not capture the downloaded image's version, so the firmware version could not be checked.\n${facts}\nSelf-test: passed, image marked valid`,true);
      }
      tPass=tPass||Date.now();

@@ -284,10 +284,6 @@ static void run_selftest(uint32_t uptime_ms)
         .link_up = bsp_eth_link_up(),
         .ip_ok = bsp_eth_ip_ok(),
         .httpd_ok = bsp_http_running(),
-        .mqtt_enabled = bc->cfg.mqtt.enabled,
-        .mqtt_boot_acked = bsp_mqtt_boot_acked(),
-        .zenoh_enabled = bc->cfg.zenoh.enabled,
-        .zenoh_up = bsp_zenoh_up(),
         .sampler_present = false, /* Phase 3 */
         .sweeps = 0,
         .stable_ms = s_stable_ms,
@@ -315,6 +311,14 @@ static void run_selftest(uint32_t uptime_ms)
     {
         s_passed = true;
         snprintf(s_self_test, sizeof(s_self_test), "pass");
+        if (bc->cfg.mqtt.enabled && !bsp_mqtt_boot_acked())
+        {
+            ESP_LOGW(TAG, "self-test passed without the MQTT broker");
+        }
+        if (bc->cfg.zenoh.enabled && !bsp_zenoh_up())
+        {
+            ESP_LOGW(TAG, "self-test passed without a zenoh session");
+        }
         bsp_boot_guard_clear();
         if (!bsp_ota_image_verified())
         {

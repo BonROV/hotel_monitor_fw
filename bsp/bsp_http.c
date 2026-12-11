@@ -217,6 +217,11 @@ static esp_err_t h_ota_post(httpd_req_t *req)
 static esp_err_t h_boot_previous(httpd_req_t *req)
 {
     static const char body[] = "{\"action\":\"boot_previous\"}";
+    char tmp[64]; /* body ignored; read for the Content-Type guard */
+    if (read_json_body(req, tmp, sizeof(tmp)) < 0)
+    {
+        return ESP_OK;
+    }
     return submit_cmd(req, "ota", body, sizeof(body) - 1);
 }
 

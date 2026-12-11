@@ -96,7 +96,7 @@ static void topic(char *out, const char *rel)
 static hh_ros_stamp_t stamp_now(void)
 {
     hh_ros_stamp_t s;
-    (void)bsp_time_utc(&s.sec, &s.nanosec); /* 0/0 while not synchronised */
+    (void)bsp_time_utc(&s.sec, &s.nanosec); /* 0/0 until the first sync */
     return s;
 }
 

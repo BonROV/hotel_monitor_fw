@@ -113,7 +113,7 @@ static int find_ch(const hh_config_t *cfg, int p, const char *name)
 bool bsp_labels_apply_json(const char *body, size_t len, char *reason, size_t reason_cap)
 {
     const hh_config_t *cfg = &bsp_config()->cfg;
-    cJSON *root = cJSON_ParseWithLength(body, len);
+    cJSON *root = hh_json_depth_ok(body, len, 3) ? cJSON_ParseWithLength(body, len) : NULL;
     const char *why = NULL;
     bool ok = false;
 

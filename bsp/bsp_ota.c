@@ -14,6 +14,7 @@
 #include "esp_partition.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "mbedtls/sha256.h"
 
 #include "bsp/bsp.h"
 #include "hh/json.h"
@@ -108,19 +109,41 @@ static bool project_allowed(const char *name)
     return false;
 }
 
-static bool sha_matches(const esp_partition_t *part, const char *hex)
+static bool digest_is(const uint8_t digest[32], const char *hex)
 {
-    uint8_t digest[32];
     char got[65];
-    if (esp_partition_get_sha256(part, digest) != ESP_OK)
-    {
-        return false;
-    }
     for (int i = 0; i < 32; i++)
     {
         snprintf(got + 2 * i, 3, "%02x", digest[i]);
     }
     return strcmp(got, hex) == 0;
+}
+
+/* `hex` is the SHA-256 of the downloaded file (`sha256sum x.bin`); the digest appended to the image
+ * is also accepted. Read back from flash, so it covers what was written. */
+static bool sha_matches(const esp_partition_t *part, size_t file_len, const char *hex)
+{
+    static uint8_t buf[1024];
+    uint8_t digest[32];
+    mbedtls_sha256_context ctx;
+    bool ok = file_len <= part->size;
+
+    mbedtls_sha256_init(&ctx);
+    ok = ok && mbedtls_sha256_starts(&ctx, 0) == 0;
+    for (size_t off = 0; ok && off < file_len;)
+    {
+        size_t n = file_len - off < sizeof(buf) ? file_len - off : sizeof(buf);
+        ok = esp_partition_read(part, off, buf, n) == ESP_OK &&
+             mbedtls_sha256_update(&ctx, buf, n) == 0;
+        off += n;
+    }
+    ok = ok && mbedtls_sha256_finish(&ctx, digest) == 0;
+    mbedtls_sha256_free(&ctx);
+    if (ok && digest_is(digest, hex))
+    {
+        return true;
+    }
+    return esp_partition_get_sha256(part, digest) == ESP_OK && digest_is(digest, hex);
 }
 
 static void ota_task(void *arg)
@@ -190,18 +213,25 @@ static void ota_task(void *arg)
     atomic_store(&s_progress, 100);
     set_state(OTA_VERIFYING, NULL);
 
+    /* Checked before finish: finish switches the boot slot, and switching back would put the
+     * running image on trial again. A rejected image is made unbootable. */
     const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
-    const esp_partition_t *running = esp_ota_get_running_partition();
+    int file_len = esp_https_ota_get_image_len_read(handle);
+    if (s_sha256[0] != '\0' &&
+        (target == NULL || file_len <= 0 || !sha_matches(target, (size_t)file_len, s_sha256)))
+    {
+        (void)esp_https_ota_abort(handle);
+        if (target != NULL)
+        {
+            (void)esp_partition_erase_range(target, 0, target->erase_size);
+        }
+        set_state(OTA_REJECTED, "sha256");
+        goto done;
+    }
     e = esp_https_ota_finish(handle); /* verifies and sets boot partition */
     if (e != ESP_OK)
     {
         set_state(OTA_FAILED, esp_err_to_name(e));
-        goto done;
-    }
-    if (s_sha256[0] != '\0' && (target == NULL || !sha_matches(target, s_sha256)))
-    {
-        (void)esp_ota_set_boot_partition(running);
-        set_state(OTA_REJECTED, "sha256");
         goto done;
     }
     set_state(OTA_REBOOTING, NULL);

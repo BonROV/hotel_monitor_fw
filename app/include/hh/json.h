@@ -32,4 +32,8 @@ void hh_jw_null(hh_jw_t *w, const char *key);
 void hh_jw_f32(hh_jw_t *w, const char *key, float val);       /* %.9g; non-finite -> null */
 void hh_jw_raw(hh_jw_t *w, const char *key, const char *raw); /* pre-encoded JSON text */
 
+/* True if objects/arrays in `text` nest at most `max_depth` deep (strings skipped). Checked before
+ * cJSON, whose recursion would otherwise be bounded only by the payload length. */
+bool hh_json_depth_ok(const char *text, size_t len, unsigned max_depth);
+
 #endif
