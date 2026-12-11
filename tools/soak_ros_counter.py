@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROS-side soak counter, run inside the Lyrical container by tools/soak.py.
+"""ROS-side soak counter, run by tools/soak.py in the ROS 2 environment it discovered (local or container).
 
 Subscribes to the hotel's 10 Hz analog array, the leak array and /diagnostics and prints one JSON line
 per minute: message counts, the longest gap between consecutive analog messages, and the largest
@@ -13,7 +13,7 @@ from diagnostic_msgs.msg import DiagnosticArray
 from io_interfaces.msg import RawAnalogArray, RawDigitalArray
 from rclpy.node import Node
 
-NS = sys.argv[1] if len(sys.argv) > 1 else "/hotel_e19347"
+NS = sys.argv[1] if len(sys.argv) > 1 else sys.exit("usage: soak_ros_counter.py NAMESPACE (tools/soak.py passes it)")
 
 
 class Counter(Node):

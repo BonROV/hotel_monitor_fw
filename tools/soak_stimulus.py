@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Drive the A2D test board (192.168.65.60) with a fixed scenario for the soak, started by tools/soak.py.
+"""Drive the A2D test board (HH_TB, set by tools/soak.py from its discovery) with a fixed scenario for the soak, started by tools/soak.py.
 
 Needs the owner's explicit approval each session: it energises the hotel's J3/J4 24 V rails and all
 analog outputs. Scenario: J4 = 1, 2, 3, 4 V; J3 = 4 and 20 mA; J1 = 300 uA; UART mode 2 (Bender frames);
 leak 1 toggles every 10 min so the WET/DRY path is exercised. The test board needs a heartbeat every
 < 10 s and a run time <= 900 s, so the scenario is re-applied every 600 s. SIGTERM stops the outputs."""
 import json
+import os
 import signal
 import sys
 import time
 import urllib.request
 
-TB = "http://192.168.65.60"
+TB = os.environ.get("HH_TB") or sys.exit("HH_TB not set: start this through tools/soak.py run DIR --stimulus")
 REAPPLY_S = 600
 
 

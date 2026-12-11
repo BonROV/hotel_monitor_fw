@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Multi-day soak of the hotel board from the bench Mac.
 
-  tools/soak.py run DIR [NS] [--stimulus]
-        log health/boot/online from MQTT, count ROS messages in the Lyrical container, stop the zenoh
-        router on a schedule, and with --stimulus drive the A2D test board (tools/soak_stimulus.py,
-        owner approval required); NS is the board's namespace (default /herc/hotel); runs until killed
+  tools/soak.py run DIR [--stimulus] [--hotel NAME]
+        log health/boot/online from MQTT, count ROS messages, stop the zenoh router on a schedule, and
+        with --stimulus drive the A2D test board (tools/soak_stimulus.py, owner approval required);
+        runs until killed. The broker, board, test board and ROS 2 environment are discovered
+        (tools/hh_discover.py); --hotel picks a board when several are online.
   tools/soak.py report DIR   summarise the logs written by `run`
 
-Outage schedule: a 120 s router stop every 4 h, and a 20 min stop once a day (12 h after start).
+Outage schedule: a 120 s router stop every 4 h, and a 20 min stop once a day (12 h after start). Outages are
+injected only when the router is this repository's container (hh_lyrical-router-1): a router the script did
+not start may carry other systems and is never stopped.
 Everything is appended to DIR as plain text so the report can be run at any time."""
 import atexit
 import json
@@ -19,23 +22,33 @@ import time
 from collections import Counter
 from datetime import datetime, timezone
 
-BROKER = "192.168.65.108"
-NS = "/herc/hotel"
-ROOT = NS[1:]
 FW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COMPOSE = ["docker-compose", "-f", f"{FW}/tools/docker/compose.yaml"]
+sys.path.insert(0, f"{FW}/tools")
+import hh_discover  # noqa: E402
+
+BROKER = NS = ROOT = None
 ROUTER = "hh_lyrical-router-1"
 SHORT_OUTAGE_S, SHORT_EVERY_S = 120, 4 * 3600
 LONG_OUTAGE_S, LONG_EVERY_S, LONG_FIRST_S = 1200, 24 * 3600, 12 * 3600
 
-os.environ.setdefault("DOCKER_HOST", f"unix://{os.environ['HOME']}/.colima/default/docker.sock")
+if os.path.exists(f"{os.environ['HOME']}/.colima/default/docker.sock"):
+    os.environ.setdefault("DOCKER_HOST", f"unix://{os.environ['HOME']}/.colima/default/docker.sock")
 
 
 def now():
     return datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def run(d, stimulus=False):
+def router_is_ours():
+    r = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", ROUTER], capture_output=True, text=True)
+    return r.returncode == 0 and r.stdout.strip() == "true"
+
+
+def run(d, stimulus=False, want=None):
+    global BROKER, NS, ROOT
+    s = hh_discover.discover(want, test_board=stimulus)
+    BROKER, NS, ROOT = s.broker, s.ns, s.root
+    outages = router_is_ours()
     os.makedirs(d, exist_ok=True)
     ev = open(f"{d}/events.log", "a", buffering=1)
 
@@ -50,33 +63,46 @@ def run(d, stimulus=False):
         ["mosquitto_sub", "-h", BROKER, "-F", "%I %t %p", "-t", f"{ROOT}/status/boot",
          "-t", f"{ROOT}/status/online", "-t", f"{ROOT}/event/#"],
         stdout=open(f"{d}/mqtt_events.log", "a"), stderr=subprocess.DEVNULL))
-    procs.append(subprocess.Popen(
-        COMPOSE + ["run", "--rm", "--no-deps", "--name", "hh_soak_counter", "-e", "PYTHONUNBUFFERED=1",
-                   "ros", "python3", "/fw/tools/soak_ros_counter.py", NS],
-        stdout=open(f"{d}/ros.jsonl", "a"), stderr=open(f"{d}/ros.err", "a")))
+    if s.ros_container:
+        counter = s.ros[:-1] + ["--name", "hh_soak_counter", "-e", "PYTHONUNBUFFERED=1", "ros",
+                                "python3", "/fw/tools/soak_ros_counter.py", NS]
+    else:
+        counter = s.ros + ["python3", "-u", f"{FW}/tools/soak_ros_counter.py", NS]
+    procs.append(subprocess.Popen(counter, stdout=open(f"{d}/ros.jsonl", "a"), stderr=open(f"{d}/ros.err", "a")))
     if stimulus:
-        procs.append(subprocess.Popen([sys.executable, f"{FW}/tools/soak_stimulus.py"],
+        procs.append(subprocess.Popen([sys.executable, f"{FW}/tools/soak_stimulus.py"], env=dict(os.environ, HH_TB=s.tb),
                                       stdout=open(f"{d}/stimulus.log", "a"), stderr=subprocess.STDOUT))
 
     def cleanup(*_):
-        subprocess.call(["docker", "start", ROUTER], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.call(["docker", "rm", "-f", "hh_soak_counter"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if outages:
+            subprocess.call(["docker", "start", ROUTER], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if s.ros_container:
+            subprocess.call(["docker", "rm", "-f", "hh_soak_counter"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for p in procs:
-            p.terminate()
+            p.send_signal(signal.SIGINT)  # rclpy exits on SIGINT, not SIGTERM
+        for p in procs:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
         log("soak stopped")
         sys.exit(0)
 
     atexit.register(lambda: None)
     signal.signal(signal.SIGTERM, cleanup)
     signal.signal(signal.SIGINT, cleanup)
-    log(f"soak started pid={os.getpid()} ns={NS} stimulus={stimulus}")
+    log(f"soak started pid={os.getpid()} ns={NS} broker={BROKER} hotel={s.hotel} stimulus={stimulus}")
+    if not outages:
+        log(f"router outages disabled: {ROUTER} is not running, the router in use is not this script's to stop")
 
     t0 = time.time()
     next_short, next_long = t0 + SHORT_EVERY_S, t0 + LONG_FIRST_S
     while True:
         time.sleep(30)
         t = time.time()
-        if t >= next_long:
+        if not outages:
+            pass
+        elif t >= next_long:
             outage(log, LONG_OUTAGE_S, "long")
             next_long += LONG_EVERY_S
             next_short = max(next_short, time.time() + SHORT_EVERY_S)
@@ -161,6 +187,7 @@ def report(d):
 
 
 if __name__ == "__main__":
+    want = hh_discover.pop_hotel_arg(sys.argv)
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(args) < 2 or args[0] not in ("run", "report"):
         print(__doc__)
@@ -168,7 +195,4 @@ if __name__ == "__main__":
     if args[0] == "report":
         report(args[1])
     else:
-        if len(args) > 2:
-            NS = args[2]
-            ROOT = NS[1:]
-        run(args[1], stimulus="--stimulus" in sys.argv)
+        run(args[1], stimulus="--stimulus" in sys.argv, want=want)

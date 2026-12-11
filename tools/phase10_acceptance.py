@@ -1,20 +1,29 @@
 #!/usr/bin/env python3
 """Phase 10 acceptance: drive the A2D test board and check the hotel board's raw outputs.
 
-Drives outputs on the test board (192.168.65.60) -- run only with the owner's approval and the five
+Drives outputs on the test board -- run only with the owner's approval and the five
 Jn->Jn cables fitted. Observes the hotel over HTTP (/api/snapshot, /api/status), MQTT (mosquitto_sub)
-and ROS 2 (ros2 topic echo in the Lyrical container). Always sends /api/stop on exit.
+and ROS 2 (ros2 topic echo in the Lyrical container). Always sends /api/stop on exit. No setup arguments: the broker, hotel, test board and ROS 2
+environment are discovered (tools/hh_discover.py).
 
-usage: phase10.py [--only analog,leaks,uart,power,ros] [--report out.md]
+usage: phase10_acceptance.py [--only analog,leaks,uart,power,ros] [--report out.md] [--hotel NAME]
 """
-import argparse, ast, atexit, json, math, re, statistics, subprocess, sys, threading, time, urllib.request
+import argparse, ast, atexit, json, math, os, re, statistics, subprocess, sys, threading, time, urllib.request
 
-TB = "http://192.168.65.60"
-HOTEL = "http://192.168.65.148"
-BROKER = "192.168.65.108"
-ROOT = "hotel_e19347"
-NS = "/hotel_e19347"
-COMPOSE = ["docker-compose", "-f", "tools/docker/compose.yaml", "run", "--rm", "--no-deps", "ros"]
+# Nothing to configure: tools/hh_discover.py finds the broker, hotel, test board and ROS 2 environment.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hh_discover  # noqa: E402
+
+TB = HOTEL = BROKER = NS = ROOT = ROS = None
+ROS_CONTAINER = False
+
+
+def discover(want):
+    global TB, HOTEL, BROKER, NS, ROOT, ROS, ROS_CONTAINER
+    d = hh_discover.discover(want)
+    TB, HOTEL, BROKER, NS, ROOT, ROS, ROS_CONTAINER = d.tb, d.hotel, d.broker, d.ns, d.root, d.ros, d.ros_container
+
+
 FS = 6.144
 LSB = FS / 32768.0
 
@@ -128,7 +137,7 @@ class Mqtt:
 
 
 def ros_echo(topic, field=None, timeout=40):
-    cmd = COMPOSE + ["ros2", "topic", "echo", "--once"] + (["--field", field] if field else []) + [topic]
+    cmd = ROS + ["ros2", "topic", "echo", "--once"] + (["--field", field] if field else []) + [topic]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     return r.stdout
 
@@ -284,8 +293,9 @@ def test_ros_both_transports(tb):
     rec("ROS j3_analog 4/20 mA -> 1/5 V", len(pv) == 2 and abs(pv[0] * FS - 1.0) <= 0.02 and abs(pv[1] * FS - 5.0) <= 0.03,
         f"volts={[round(p*FS,4) for p in pv]}")
     # unbuffered + SIGINT so ros2 flushes its windows and exits cleanly inside the container
-    hz = subprocess.run(COMPOSE[:-1] + ["-e", "PYTHONUNBUFFERED=1", "ros", "timeout", "-s", "INT", "12", "ros2", "topic", "hz", "-w", "50", f"{NS}/j4_analog"],
-                        capture_output=True, text=True, timeout=60).stdout
+    hz = subprocess.run((ROS[:-1] + ["-e", "PYTHONUNBUFFERED=1", "ros"] if ROS_CONTAINER else ROS)
+                        + ["timeout", "-s", "INT", "-k", "3", "12", "ros2", "topic", "hz", "-w", "50", f"{NS}/j4_analog"],
+                        capture_output=True, text=True, timeout=60, env=dict(os.environ, PYTHONUNBUFFERED="1")).stdout
     rates = [float(x) for x in re.findall(r"average rate: ([\d.]+)", hz)]
     rec("ROS j4_analog rate ~10 Hz while MQTT publishes", bool(rates) and 9.5 <= rates[-1] <= 10.5, f"rates={rates}")
     mq = m.since(t0)
@@ -303,6 +313,7 @@ def test_leaks(tb):
     tb.apply(tb_cfg(power=True))  # power only, nothing armed
     time.sleep(2.0)
     base = snapshot()["leak"]
+    wet0 = [base[f"ch{i}"]["wet_events"] for i in range(4)]
     rec("leaks all open -> all dry", all(c["label"] == "dry" for c in base.values()),
         " ".join(f"ch{i}={base[f'ch{i}']['volts']:.2f}V/{base[f'ch{i}']['label']}" for i in range(4)))
     exp_ch = [0, 1, 2, 3, 3]
@@ -325,9 +336,9 @@ def test_leaks(tb):
         rec(f"leak input {i+1} opened -> ch{exp_ch[i]} DRY within 0.5 s", dt is not None and dt <= 0.5,
             f"{'%.2f s' % dt if dt is not None else 'timeout'}")
     lk = snapshot()["leak"]
-    rec("wet_events counters after sweep", lk["ch0"]["wet_events"] == 1 and lk["ch1"]["wet_events"] == 1
-        and lk["ch2"]["wet_events"] == 1 and lk["ch3"]["wet_events"] == 2,
-        " ".join(f"ch{i}={lk[f'ch{i}']['wet_events']}" for i in range(4)))
+    wet = [lk[f"ch{i}"]["wet_events"] - wet0[i] for i in range(4)]
+    rec("wet_events counters after sweep (+1, +1, +1, +2)", wet == [1, 1, 1, 2],
+        " ".join(f"ch{i}=+{wet[i]}" for i in range(4)))
     msgs = [json.loads(p) for _, t, p in m.since(0) if "/leak/" in t]
     rec("MQTT leak payloads never report wet with valid:false", all(x["valid"] for x in msgs), f"{len(msgs)} msgs")
     m.close()
@@ -379,7 +390,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="analog,power,ros,leaks,uart")
     ap.add_argument("--report")
+    ap.add_argument("--hotel", help="which board, when several are online: device name, namespace, IP or MAC tail")
     a = ap.parse_args()
+    discover(a.hotel)
     st = health()
     boot0 = st["boot"]["boot_id"]
     h0 = st["health"]

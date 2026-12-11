@@ -30,6 +30,12 @@ void bsp_sysinfo_init(void)
 void bsp_boot_guard(uint8_t max_tries)
 {
     uint8_t tries = 0;
+    if (bsp_ota_image_verified())
+    {
+        /* a verified image is never abandoned, e.g. when the broker is down for several boots */
+        bsp_boot_guard_clear();
+        return;
+    }
     (void)bsp_nvs_get_u8("hh_sys", BOOT_TRIES_KEY, &tries);
     if (tries >= max_tries)
     {
