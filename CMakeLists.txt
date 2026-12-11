@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-# Build-time site overlay baked into the image: "bench", "lab", "nautilus" or empty (see config/<site>.yaml).
+# Build-time site overlay baked into the image: "bench", "lab", "herc-hotel" or empty (see config/<site>.yaml).
 set(HH_SITE "" CACHE STRING "Site overlay name baked into the default configuration")
 
 # Our components (app, bsp) and everything vendored (third_party/*) live beside main/.
