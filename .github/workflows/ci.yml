@@ -1,0 +1,55 @@
+# Pull requests: host tests and a firmware build per site.
+# Tags (v*): the same, then the binaries are attached to the GitHub release.
+name: ci
+
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: |
+          cmake -S tests -B build-host -G Ninja
+          cmake --build build-host
+          ctest --test-dir build-host --output-on-failure
+
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.1
+    permissions:
+      contents: write   # attach files to the release
+    strategy:
+      matrix:
+        site: [bench, lab, nautilus]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0   # tags, for the firmware version (git describe)
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh"
+          idf.py -DHH_SITE=${{ matrix.site }} build
+          echo "71b022c6a1d76754042fed4eecd3ac32221b7833cde037168d552ee9d180c760  partitions_ota.csv" | sha256sum -c -
+          # app image for OTA, and one full image (bootloader + partition table + app) for a first USB flash
+          mkdir out
+          cp build/hotel_monitor_fw.bin out/hotel_monitor_fw-${{ matrix.site }}.bin
+          (cd build && esptool.py --chip esp32p4 merge_bin -o ../out/hotel_monitor_fw-${{ matrix.site }}-full.bin @flash_args)
+          (cd out && sha256sum *.bin > hotel_monitor_fw-${{ matrix.site }}.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.site }}
+          path: out/
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
