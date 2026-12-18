@@ -44,7 +44,7 @@ line:column and the dotted path and aborts, so they surface on the bench before 
 namespace; network mode, hostname and static addresses; SNTP on/off and server; MQTT on/off, URI and
 credentials; zenoh on/off, locator and domain; per-port enable; leak enable, thresholds and debounce;
 env (BME688), camera, web and nav-LED enables; serial line settings, framing and parser (`none` or `bender`,
-added 2026-11-03); ring enable, pixel count, command enable, command timeout and default (pattern, r/g/b/w, brightness; added 2026-12-17, `herc-hotel` uses steady white at 10 as the camera light, **proposed**). Everything else is fixed in `hh_config_apply_fixed()`
+added 2026-11-03); ring enable, pixel count, command enable, command timeout and default (pattern, r/g/b/w, brightness; added 2026-12-17, `herc-hotel` uses steady white at 20 as the camera light, **proposed**). Everything else is fixed in `hh_config_apply_fixed()`
 (`app/config_schema.c`): topic names (`jN_analog`, `leak`, `env/*`,
 `j5_serial`, `bender/resistance`, `bender/fault`, `cmd/ring`, `state/ring`, `state/nav_leds`, `status/health`, `/diagnostics`),
 publish rates (10 Hz ROS, 1 Hz MQTT, 1 Hz env and diagnostics, 10 s state refresh), ADS1115 PGA
