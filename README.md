@@ -104,7 +104,7 @@ router are not self-test criteria, so it is kept and reports them as not connect
 
 ## Configuration
 
-Build-time only. `config/default.yaml` (44 keys: names, network, transports, enables, leak thresholds, serial parser,
+Build-time only, except the ring's default brightness (web page, stored on the board). `config/default.yaml` (50 keys: names, network, transports, enables, leak thresholds, serial parser,
 serial framing, ring) plus the site overlay chosen by `HH_SITE` are embedded and read once at boot. To
 change a value on a board, edit the YAML, rebuild and update over OTA. Topic names, rates and ADC settings
 are fixed in firmware (`hh_config_apply_fixed`, DESIGN.md §3).

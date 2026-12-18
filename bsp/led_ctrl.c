@@ -16,6 +16,9 @@
 static const char *TAG = "led_ctrl";
 
 #define TICK_MS 10
+/* Default brightness set from the web page; overrides ring_led.default.brightness. */
+#define NVS_NS         "ringdef"
+#define NVS_KEY_BRIGHT "bright"
 
 static led_strip_handle_t s_strip;
 static QueueHandle_t s_cmd_queue;
@@ -26,6 +29,7 @@ static hh_ring_frame_t s_last_frame;
 static bool s_last_frame_valid;
 static bool s_nav_port_last = true, s_nav_stbd_last = true; /* "on" so the first tick writes */
 static volatile uint32_t s_change_count;
+static QueueHandle_t s_bright_queue; /* pending default brightness, newest wins */
 
 static void write_ring(const hh_ring_frame_t *fr)
 {
@@ -79,6 +83,12 @@ static void led_task(void *arg)
         {
             s_change_count++;
         }
+        uint8_t def_bright;
+        if (xQueueReceive(s_bright_queue, &def_bright, 0) == pdTRUE)
+        {
+            hh_ring_set_default_brightness(&s_ring, def_bright);
+            s_change_count++;
+        }
         hh_ring_frame_t fr;
         hh_ring_frame(&s_ring, now, &fr);
         bool port_on, stbd_on;
@@ -107,9 +117,15 @@ void led_ctrl_start(void)
 {
     const hh_config_t *cfg = &bsp_config()->cfg;
     s_cmd_queue = xQueueCreate(1, sizeof(hh_cmd_t)); /* newest command wins */
+    s_bright_queue = xQueueCreate(1, sizeof(uint8_t));
     s_state_lock = xSemaphoreCreateMutex();
     hh_ring_init(&s_ring, cfg);
     hh_nav_init(&s_nav, cfg);
+    uint8_t stored;
+    if (bsp_nvs_get_u8(NVS_NS, NVS_KEY_BRIGHT, &stored) == HH_OK)
+    {
+        s_ring.def.brightness = stored;
+    }
 
     if (cfg->ring.enabled)
     {
@@ -149,6 +165,17 @@ bool led_ctrl_submit(const hh_cmd_t *cmd)
     return xQueueOverwrite(s_cmd_queue, cmd) == pdTRUE;
 }
 
+bool led_ctrl_set_default_brightness(uint8_t brightness)
+{
+    const hh_config_t *cfg = &bsp_config()->cfg;
+    if (s_bright_queue == NULL || !cfg->ring.enabled || !cfg->ring.commands_enabled ||
+        bsp_nvs_set_u8(NVS_NS, NVS_KEY_BRIGHT, brightness) != HH_OK)
+    {
+        return false;
+    }
+    return xQueueOverwrite(s_bright_queue, &brightness) == pdTRUE;
+}
+
 void led_ctrl_off_now(void)
 {
     if (s_strip != NULL)
@@ -174,6 +201,7 @@ void led_ctrl_state(bsp_led_state_t *out)
     out->ring = *hh_ring_effective(&s_ring);
     out->source = s_ring.source;
     out->expires_in_s = hh_ring_expires_in_s(&s_ring, now);
+    out->def_brightness = s_ring.def.brightness;
     out->nav_pattern = s_nav.pattern;
     out->nav_period_ms = s_nav.period_ms;
     out->nav_port = s_nav.port;

@@ -1,8 +1,8 @@
 # Herc Hotel rev-c housekeeping firmware: embedded default configuration (schema 2).
-# Layering: this file -> build-time site overlay (config/<site>.yaml) -> NVS overlay set via the web UI / API.
+# Layering: this file -> build-time site overlay (config/<site>.yaml).
 # Overlays set only the keys they change. Unknown keys and out-of-range values are errors.
 # Only values that differ between sites or vehicles are here. Topic names, publish rates, ADC ranges,
-# timeouts, LED defaults and OTA policy are fixed in firmware (hh_config_apply_fixed, docs/DESIGN.md section 3).
+# timeouts, the nav-LED default and OTA policy are fixed in firmware (hh_config_apply_fixed, docs/DESIGN.md section 3).
 schema_version: 2
 
 device:
@@ -70,6 +70,13 @@ ring_led:                             # J6 GPIO3, SK6812 GRBW
   count: 12                           # 1..64 (bench ring has 12; schematic says 18)
   commands_enabled: true              # accept cmd/ring over MQTT, ROS and HTTP
   command_timeout_s: 600              # 1..86400; a command reverts to the default pattern after this
+  default:                            # shown at boot and whenever no command is active
+    pattern: blink                    # solid | blink (2 Hz) | off
+    r: 255                            # 0..255 each
+    g: 0
+    b: 0
+    w: 0
+    brightness: 1                     # 0..255; the web page can store another value on the board (NVS)
 
 nav_leds:                             # J7 GPIO25 port / GPIO26 stbd. No command path.
   enabled: true
