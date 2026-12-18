@@ -9,3 +9,5 @@ transports:
 time:
   sntp:
     server: 10.1.70.2                 # netsrv1 (ntp.nautilus.oet.org) on the ROV VLAN; confirmed 2026-12-11
+ring_led:
+  default: {pattern: solid, r: 0, g: 0, b: 0, w: 255, brightness: 10}   # camera light; 10 was the best frame in the 2026-12-16 sweep

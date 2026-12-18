@@ -54,6 +54,10 @@ static void test_site_overlays_apply_only_their_keys(void)
     TEST_ASSERT_EQUAL_INT(HH_OK, hh_config_load_yaml(&cfg, text, len, NULL, &err));
     TEST_ASSERT_EQUAL_STRING("mqtt://10.1.70.53:1883", cfg.mqtt.uri);
     TEST_ASSERT_EQUAL_STRING("10.1.70.2", cfg.time.sntp_server);
+    TEST_ASSERT_EQUAL_INT(HH_LED_SOLID, cfg.ring.def_pattern); /* camera light */
+    TEST_ASSERT_EQUAL_UINT(255, cfg.ring.def_w);
+    TEST_ASSERT_EQUAL_UINT(0, cfg.ring.def_r);
+    TEST_ASSERT_EQUAL_UINT(10, cfg.ring.def_brightness);
 
     /* no site: the build embeds an empty overlay */
     TEST_ASSERT_EQUAL_INT(HH_OK, hh_config_load_yaml(&cfg, "", 0, NULL, &err));

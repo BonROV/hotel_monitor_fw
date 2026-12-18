@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cJSON.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 
@@ -188,6 +189,7 @@ static esp_err_t h_snapshot(httpd_req_t *req)
         {
             hh_jw_null(&w, "ring");
         }
+        hh_jw_u32(&w, "ring_default_brightness", led.def_brightness);
         if (cfg->nav.enabled &&
             hh_json_nav_state(led.nav_pattern, led.nav_period_ms, led.nav_port, led.nav_stbd,
                               bsp_boot_id(), led_seq, now, item, sizeof(item)) > 0)
@@ -268,6 +270,41 @@ static esp_err_t h_ring(httpd_req_t *req)
     return n < 0 ? ESP_OK : submit_cmd(req, "ring", body, (size_t)n);
 }
 
+/* Body: {"brightness":0..255}. Stored on the board; survives restarts and updates. */
+static esp_err_t h_ring_default(httpd_req_t *req)
+{
+    char body[BODY_MAX];
+    int n = read_json_body(req, body, sizeof(body));
+    if (n < 0)
+    {
+        return ESP_OK;
+    }
+    cJSON *root =
+        hh_json_depth_ok(body, (size_t)n, 1) ? cJSON_ParseWithLength(body, (size_t)n) : NULL;
+    const cJSON *b = cJSON_IsObject(root) ? root->child : NULL;
+    int v = -1;
+    if (b != NULL && b->next == NULL && strcmp(b->string, "brightness") == 0 && cJSON_IsNumber(b) &&
+        b->valuedouble >= 0 && b->valuedouble <= 255 && b->valuedouble == (double)b->valueint)
+    {
+        v = b->valueint;
+    }
+    cJSON_Delete(root);
+    if (v < 0)
+    {
+        return send_err(req, "400 Bad Request", "range");
+    }
+    if (!bsp_config()->cfg.ring.enabled || !bsp_config()->cfg.ring.commands_enabled)
+    {
+        return send_err(req, "409 Conflict", "disabled");
+    }
+    if (!led_ctrl_set_default_brightness((uint8_t)v))
+    {
+        return send_err(req, "500 Internal Server Error", "nvs");
+    }
+    snprintf(body, sizeof(body), "{\"brightness\":%d}", v);
+    return send_json(req, "200 OK", body);
+}
+
 static const char *s_index;
 static size_t s_index_len;
 
@@ -296,6 +333,7 @@ static const httpd_uri_t s_uris[] = {
     {.uri = "/api/ota/boot_previous", .method = HTTP_POST, .handler = h_boot_previous},
     {.uri = "/api/reboot", .method = HTTP_POST, .handler = h_reboot},
     {.uri = "/api/ring", .method = HTTP_POST, .handler = h_ring},
+    {.uri = "/api/ring/default", .method = HTTP_POST, .handler = h_ring_default},
     {.uri = "/api/labels", .method = HTTP_GET, .handler = h_labels_get},
     {.uri = "/api/labels", .method = HTTP_POST, .handler = h_labels_post},
     {.uri = "/api/snapshot", .method = HTTP_GET, .handler = h_snapshot},

@@ -97,12 +97,15 @@ void bsp_bender_read(hh_bender_state_t *out);
 void led_ctrl_start(void);
 bool led_ctrl_submit(const hh_cmd_t *cmd); /* validated ring command */
 void led_ctrl_off_now(void);               /* before a planned restart */
+/* Store the ring's default brightness in NVS and apply it; false when disabled or NVS failed. */
+bool led_ctrl_set_default_brightness(uint8_t brightness);
 uint32_t led_ctrl_change_count(void);
 typedef struct
 {
     hh_ring_setting_t ring;
     hh_led_source_t source;
     uint32_t expires_in_s; /* 0 = default active */
+    uint8_t def_brightness;
     bool nav_port, nav_stbd;
     hh_led_pattern_t nav_pattern;
     uint16_t nav_period_ms;

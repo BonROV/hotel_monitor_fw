@@ -46,6 +46,8 @@ void hh_ring_init(hh_ring_logic_t *l, const hh_config_t *cfg);
 void hh_ring_command(hh_ring_logic_t *l, uint8_t pattern, uint8_t r, uint8_t g, uint8_t b,
                      uint8_t w, uint8_t brightness, uint16_t period_ms, uint32_t timeout_s,
                      hh_led_source_t src, uint64_t now_ms, uint32_t default_timeout_s);
+/* Change the default brightness (stored setting); an active command keeps its own. */
+void hh_ring_set_default_brightness(hh_ring_logic_t *l, uint8_t brightness);
 /* Expire the command when due; returns true when the effective setting changed. */
 bool hh_ring_tick(hh_ring_logic_t *l, uint64_t now_ms);
 const hh_ring_setting_t *hh_ring_effective(const hh_ring_logic_t *l);

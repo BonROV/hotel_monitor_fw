@@ -22,7 +22,7 @@ Ethernet: IP101 PHY address 1, reset GPIO51, MDC GPIO31, MDIO GPIO52 (on the Nan
 Output inventory: ring pixel data and two nav-LED sinks only. No firmware-controlled power switching.
 
 Power-up: the SK6812 ring lights **bright white for about 2 s** (its own power-on state; GPIO3 is high-impedance
-through reset and the bootloader) until the application's first frame starts the default red blink. Only a hardware
+through reset and the bootloader) until the application's first frame starts the configured default (red blink unless the site overlay says otherwise). Only a hardware
 change (AHCT125 output-enable, or pixel power held off until the MCU is up) would shorten it. The nav LEDs start
 their blink with no glitch (observed 2026-10-29).
 
@@ -40,17 +40,17 @@ configuration that was not built and tested. Unknown keys, wrong types, out-of-r
 keys, anchors, aliases, tags, multiple documents and nesting deeper than 8 are build bugs: the board logs
 line:column and the dotted path and aborts, so they surface on the bench before any OTA.
 
-**Schema 2 (2026-11-02)** has 44 keys: the values that differ between sites or vehicles. Device name and
+**Schema 2 (2026-11-02)** has 50 keys: the values that differ between sites or vehicles. Device name and
 namespace; network mode, hostname and static addresses; SNTP on/off and server; MQTT on/off, URI and
 credentials; zenoh on/off, locator and domain; per-port enable; leak enable, thresholds and debounce;
 env (BME688), camera, web and nav-LED enables; serial line settings, framing and parser (`none` or `bender`,
-added 2026-11-03); ring enable, pixel count, command enable and command timeout. Everything else is fixed in `hh_config_apply_fixed()`
+added 2026-11-03); ring enable, pixel count, command enable, command timeout and default (pattern, r/g/b/w, brightness; added 2026-12-17, `herc-hotel` uses steady white at 10 as the camera light, **proposed**). Everything else is fixed in `hh_config_apply_fixed()`
 (`app/config_schema.c`): topic names (`jN_analog`, `leak`, `env/*`,
 `j5_serial`, `bender/resistance`, `bender/fault`, `cmd/ring`, `state/ring`, `state/nav_leds`, `status/health`, `/diagnostics`),
 publish rates (10 Hz ROS, 1 Hz MQTT, 1 Hz env and diagnostics, 10 s state refresh), ADS1115 PGA
 ±6.144 V at 128 SPS, 100 ms sweep, I2C 100 kHz with a 60 s presence scan, MQTT keep-alive 15 s / publish
 timeout 2 s / reconnect 5 s, zenoh reconnect 5 s, serial frame limit 256 B with delimiters stripped and
-empty frames dropped, Bender channels stale after 5 s without a frame, ring default red blink at brightness 1 with a 255 level cap, nav LEDs 1 s on / 1 s
+empty frames dropped, Bender channels stale after 5 s without a frame, ring blink period 500 ms with a 255 level cap, nav LEDs 1 s on / 1 s
 off, JPEG quality 95, web port 80, OTA project names `hotel_monitor_fw`, `herc_hotel_fw` and `herc_hotel_p4` with a 120 s
 self-test and 30 s stable window, BME688 heater 300 °C for 100 ms.
 
@@ -114,14 +114,22 @@ when the board has not answered for 5 s); `GET /api/status` (`boot`, `health`, a
 hostname, MQTT URI, zenoh locator/domain/node and SNTP server, no credentials); `POST /api/reboot`;
 `GET|POST /api/ota` (record / URL, see below), `POST /api/ota/boot_previous`; `POST /api/ring`
 (same JSON as MQTT `cmd/ring`, reported as
-`source: http`); `GET|POST /api/labels` (analog channel labels, see below); `GET /api/snapshot` (raw values, ring and nav-LED state as JSON);
-camera `/snapshot.jpg` and the `/focus` lens-adjustment page. Twelve routes.
+`source: http`); `POST /api/ring/default` (stored default brightness, see below); `GET|POST /api/labels` (analog channel labels, see below); `GET /api/snapshot` (raw values, ring and nav-LED state, `ring_default_brightness` as JSON);
+camera `/snapshot.jpg` and the `/focus` lens-adjustment page. Thirteen routes.
 
 **Channel labels.** The dashboard lets a user type a note per analog channel (what it is wired to, ≤ 32 printable ASCII
 characters, blank by default). They are stored in NVS namespace `labels` (one key per channel, `a<port>c<ch>`), separate
 from the build-time configuration, and are display annotations only: nothing in sampling, publishing, leak logic or the
 transports reads them, they never appear in MQTT or ROS payloads, and the firmware behaves identically with NVS erased.
-Anything that would change behaviour belongs in the YAML and a rebuild, or topside; it does not go in NVS. Every mutating request, `boot_previous` included, requires `Content-Type: application/json`.
+Anything else that would change behaviour belongs in the YAML and a rebuild, or topside; it does not go in NVS. Every mutating request, `boot_previous` included, requires `Content-Type: application/json`.
+
+**Ring default brightness** (added 2026-12-17, **proposed**: host-tested, not yet run on a board). The one behaviour
+setting kept in NVS, so the camera light can be trimmed in a sealed bottle without a rebuild.
+`POST /api/ring/default` `{"brightness":0..255}` stores it (namespace `ringdef`, key `bright`), applies it within 10 ms
+and answers `200 {"brightness":N}`; `400 range`, `409 disabled` (ring or commands disabled), `500 nvs`. It overrides
+`ring_led.default.brightness` until NVS is erased; pattern and colour stay build-time. HTTP only: no MQTT or ROS
+command. `state/ring` reports the new brightness while the default is showing. The dashboard's
+`Default −` / `Default +` buttons step it (by 1 at the low end, 25 % above) and cancel any active command.
 
 **OTA feedback.** `POST /api/ota` answers `202` when queued; the supervisor decides within 1 s. `GET /api/ota` adds
 `boot_id`, `last_cmd` (`id`, `result`, `reason`; a duplicate `id` is not recorded) and `image` (`project`, `version`
