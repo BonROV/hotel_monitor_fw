@@ -184,13 +184,13 @@ dependencies:
       - if: target not in [esp32c61]
       version: '*'
     source:
-      path: /Users/jakebonney/Documents/Projects/OET/herc_hotel_ws/hotel_monitor_fw/third_party/example_video_common
+      path: /home/bonnaroo/esp/hotel_monitor_fw/third_party/example_video_common
       type: local
     version: '*'
   idf:
     source:
       type: idf
-    version: 5.5.1
+    version: 5.5.5
 direct_dependencies:
 - espressif/cmake_utilities
 - espressif/esp_cam_sensor
@@ -204,6 +204,6 @@ direct_dependencies:
 - espressif/usb_host_uvc
 - example_video_common
 - idf
-manifest_hash: c6e9be1a723dee359387fa8bfd3c383e140651da14f2c0079f4e59ea32d620c1
+manifest_hash: 560aae0e1ccc4c44ca99cff1e034f99e80c802dc008094b55fa9cdf88c683edb
 target: esp32p4
 version: 2.0.0

@@ -21,7 +21,7 @@ yaml config. See link [DESIGN.md](docs/DESIGN.md) for more details.
 
 ## Build and test
 
-ESP-IDF v5.5.1 at `~/esp/esp-idf-v5.5.1` (`./install.sh esp32p4`, Python 3.12). Host tests need `cmake`,
+ESP-IDF v5.5.5 at `~/esp/esp-idf-v5.5.5` (`./install.sh esp32p4`, Python 3.12). Host tests need `cmake`,
 `ninja` and `clang-format`. The ROS 2 harness under `tools/docker/` needs colima + docker. The ROS stack is a
 git submodule with two more levels of nested submodules: clone with `--recurse-submodules --shallow-submodules`, or run
 `git submodule update --init --recursive` in an existing checkout (the build stops with that message otherwise).

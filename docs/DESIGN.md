@@ -29,7 +29,14 @@ their blink with no glitch (observed 2026-10-29).
 ## 2. Build identity
 
 Partition table `partitions_ota.csv` is byte-identical to the legacy image and cannot change via OTA.
-ESP-IDF v5.5.1. `PROJECT_VER` = `git describe` + `-<site>`.
+ESP-IDF v5.5.5. `PROJECT_VER` = `git describe` + `-<site>`.
+
+Chip revision: images target ESP32-P4 < 3.0 (0.1–1.99) by default. `config/<site>.sdkconfig`, if present, is applied
+after `sdkconfig.defaults`; `herc-hotel` uses it to target 3.00–3.99. The bottle board (`e7fb1c`) is 3.x and the bench
+board (`e19347`) < 3.0 (**confirmed** 2026-12-17 by which OTA image headers each accepts). An image for one range is
+refused by the other (`ESP_ERR_INVALID_VERSION`). The 3.x image is **not yet run on hardware**.
+ESP-IDF is held below 5.5.6: with v5.5.7 the camera fails at `VIDIOC_STREAMON` on the bench board (CSI driver
+"failed to configure format conversion" with esp_video 1.4.1, **confirmed** 2026-12-17).
 
 ## 3. Configuration
 
