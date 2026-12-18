@@ -34,6 +34,7 @@ static const char *TAG = "bsp_camera";
 #define CAPTURE_LOCK_TIMEOUT 250
 #define DQBUF_TIMEOUT_MS     1200
 #define DQBUF_RETRY_MS       20
+#define AE_SETTLE_MS         4000
 
 typedef struct
 {
@@ -53,6 +54,7 @@ typedef struct
 static camera_t s_cam = {.fd = -1};
 static bool s_video_init_done;
 static bool s_ready;
+static bool s_suspended;
 static char s_last_error[64] = "not_started";
 static uint32_t s_ok, s_errors;
 
@@ -268,7 +270,7 @@ static esp_err_t h_focus(httpd_req_t *req)
     return httpd_resp_send(req, html, HTTPD_RESP_USE_STRLEN);
 }
 
-/* TEMP-CAMTUNE (bench only, remove before commit): /camtune?r=<gain*1000>&b=<gain*1000>&ae=<2..235>
+/* Live tuning, not stored: /camtune?r=<gain*1000>&b=<gain*1000>&ae=<2..235>
  */
 static esp_err_t h_camtune(httpd_req_t *req)
 {
@@ -329,6 +331,18 @@ static void set_white_balance(void)
     if (fd >= 0)
     {
         close(fd);
+    }
+}
+
+/* The sensor's default target (80) drives its gain up under the dim ring: clipped, noisy frames. */
+static void set_exposure_target(void)
+{
+    struct v4l2_ext_control c = {.id = V4L2_CID_EXPOSURE,
+                                 .value = bsp_config()->cfg.camera.ae_target};
+    struct v4l2_ext_controls cs = {.ctrl_class = V4L2_CTRL_CLASS_USER, .count = 1, .controls = &c};
+    if (ioctl(s_cam.fd, VIDIOC_S_EXT_CTRLS, &cs) != 0)
+    {
+        ESP_LOGW(TAG, "exposure target not set (errno %d)", errno);
     }
 }
 
@@ -448,7 +462,7 @@ static void camera_start_task(void *arg)
     static const httpd_uri_t uris[] = {
         {.uri = "/snapshot.jpg", .method = HTTP_GET, .handler = h_snapshot},
         {.uri = "/focus", .method = HTTP_GET, .handler = h_focus},
-        {.uri = "/camtune", .method = HTTP_GET, .handler = h_camtune}, /* TEMP-CAMTUNE */
+        {.uri = "/camtune", .method = HTTP_GET, .handler = h_camtune},
     };
     if (s_video_init_done)
     {
@@ -460,6 +474,13 @@ static void camera_start_task(void *arg)
     {
         (void)bsp_http_register_uri(&uris[i]);
     }
+    if (s_ready)
+    {
+        /* Colour settles at the sensor's default target first: lowering it straight after start
+         * left a green cast on the bottle board, 80 for 4 s and then 10 did not (2026-12-17). */
+        vTaskDelay(pdMS_TO_TICKS(AE_SETTLE_MS));
+        set_exposure_target();
+    }
     vTaskDelete(NULL);
 }
 
@@ -470,6 +491,52 @@ void bsp_camera_start(void)
         return;
     }
     xTaskCreate(camera_start_task, "camera_start", 8192, NULL, 5, NULL);
+}
+
+/* The stream is stopped while an update writes flash: on the bottle board (chip revision 3.x) the
+ * running firmware panicked mid-download in two of three updates with the camera streaming. */
+void bsp_camera_suspend(void)
+{
+    const int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    if (!s_ready)
+    {
+        return;
+    }
+    (void)xSemaphoreTake(s_cam.capture_lock, portMAX_DELAY);
+    s_ready = false;
+    s_suspended = true;
+    (void)ioctl(s_cam.fd, VIDIOC_STREAMOFF, &type);
+    set_error("suspended_for_update", ESP_OK);
+    xSemaphoreGive(s_cam.capture_lock);
+}
+
+void bsp_camera_resume(void)
+{
+    const int type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    if (!s_suspended)
+    {
+        return;
+    }
+    (void)xSemaphoreTake(s_cam.capture_lock, portMAX_DELAY);
+    s_suspended = false;
+    for (uint32_t i = 0; i < BUFFER_COUNT; i++) /* STREAMOFF handed every buffer back */
+    {
+        struct v4l2_buffer buf = {
+            .type = (uint32_t)type, .memory = s_cam.buffer_memory, .index = i};
+        requeue(&buf);
+    }
+    if (ioctl(s_cam.fd, VIDIOC_STREAMON, &type) == 0)
+    {
+        set_exposure_target();
+        s_ready = true;
+        set_error("ok", ESP_OK);
+    }
+    else
+    {
+        set_error("resume_failed", ESP_FAIL);
+        ESP_LOGE(TAG, "stream not restarted after update (errno %d)", errno);
+    }
+    xSemaphoreGive(s_cam.capture_lock);
 }
 
 void bsp_camera_fill_health(hh_health_t *h)

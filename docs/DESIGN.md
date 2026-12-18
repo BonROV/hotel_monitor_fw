@@ -48,11 +48,13 @@ configuration that was not built and tested. Unknown keys, wrong types, out-of-r
 keys, anchors, aliases, tags, multiple documents and nesting deeper than 8 are build bugs: the board logs
 line:column and the dotted path and aborts, so they surface on the bench before any OTA.
 
-**Schema 2 (2026-11-02)** has 50 keys: the values that differ between sites or vehicles. Device name and
+**Schema 2 (2026-11-02)** has 51 keys: the values that differ between sites or vehicles. Device name and
 namespace; network mode, hostname and static addresses; SNTP on/off and server; MQTT on/off, URI and
 credentials; zenoh on/off, locator and domain; per-port enable; leak enable, thresholds and debounce;
 env (BME688), camera, web and nav-LED enables; serial line settings, framing and parser (`none` or `bender`,
-added 2026-11-03); ring enable, pixel count, command enable, command timeout and default (pattern, r/g/b/w, brightness; added 2026-12-17, `herc-hotel` uses steady white at 20 as the camera light, **proposed**). Everything else is fixed in `hh_config_apply_fixed()`
+added 2026-11-03); ring enable, pixel count, command enable, command timeout and default (pattern, r/g/b/w, brightness; added 2026-12-17, `herc-hotel` uses steady white at 20 as the camera light, **proposed**); camera auto-exposure target (`camera.ae_target`, 2..235,
+sensor default 80; `herc-hotel` uses 10, measured on the bottle board 2026-12-17: clipping 19 % → 1 %, **confirmed**;
+applied 4 s after the stream starts, because applied at once it left a green cast there, cause **TBD**). Everything else is fixed in `hh_config_apply_fixed()`
 (`app/config_schema.c`): topic names (`jN_analog`, `leak`, `env/*`,
 `j5_serial`, `bender/resistance`, `bender/fault`, `cmd/ring`, `state/ring`, `state/nav_leds`, `status/health`, `/diagnostics`),
 publish rates (10 Hz ROS, 1 Hz MQTT, 1 Hz env and diagnostics, 10 s state refresh), ADS1115 PGA
@@ -123,7 +125,8 @@ hostname, MQTT URI, zenoh locator/domain/node and SNTP server, no credentials); 
 `GET|POST /api/ota` (record / URL, see below), `POST /api/ota/boot_previous`; `POST /api/ring`
 (same JSON as MQTT `cmd/ring`, reported as
 `source: http`); `POST /api/ring/default` (stored default brightness, see below); `GET|POST /api/labels` (analog channel labels, see below); `GET /api/snapshot` (raw values, ring and nav-LED state, `ring_default_brightness` as JSON);
-camera `/snapshot.jpg` and the `/focus` lens-adjustment page. Thirteen routes. While the camera is not ready, the
+camera `/snapshot.jpg`, the `/focus` lens-adjustment page and `/camtune?r=&b=&ae=` (live white-balance gains ×1000
+and exposure target, not stored). Fourteen routes. While the camera is not ready, the
 `/snapshot.jpg` 503 body carries the warning and error log lines from camera start-up (up to 1 KiB).
 
 **Channel labels.** The dashboard lets a user type a note per analog channel (what it is wired to, ≤ 32 printable ASCII
@@ -139,6 +142,10 @@ and answers `200 {"brightness":N}`; `400 range`, `409 disabled` (ring or command
 `ring_led.default.brightness` until NVS is erased; pattern and colour stay build-time. HTTP only: no MQTT or ROS
 command. `state/ring` reports the new brightness while the default is showing. The dashboard's
 `Default −` / `Default +` buttons step it (by 1 at the low end, 25 % above) and cancel any active command.
+
+**Camera during OTA.** The camera stream is stopped for the download and restarted if the update fails (snapshots
+return 503 meanwhile). With it streaming, `v0.0.6` panicked mid-download on the bottle board in two
+of three updates (**confirmed** 2026-12-17; cause of the panic **TBD**, no crash record).
 
 **OTA feedback.** `POST /api/ota` answers `202` when queued; the supervisor decides within 1 s. `GET /api/ota` adds
 `boot_id`, `last_cmd` (`id`, `result`, `reason`; a duplicate `id` is not recorded) and `image` (`project`, `version`
