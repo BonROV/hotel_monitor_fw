@@ -47,6 +47,14 @@ set(PICOROS_ZENOH_CMAKE_ARGS
     -DFRAG_MAX_SIZE=2048
     -DZ_RUNTIME_IDLE_READ_TASK_SLEEP=20)
 
+# Optional per-site IDF settings (config/<site>.sdkconfig), e.g. the chip revision of that site's board.
+# sdkconfig lives in the build directory so builds for different sites do not share one.
+set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
+set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults")
+if(HH_SITE AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/config/${HH_SITE}.sdkconfig")
+    list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/config/${HH_SITE}.sdkconfig")
+endif()
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 # Firmware identity: git describe plus the site suffix, limited by esp_app_desc_t.version (32 bytes).
