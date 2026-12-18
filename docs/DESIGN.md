@@ -29,14 +29,15 @@ their blink with no glitch (observed 2026-10-29).
 ## 2. Build identity
 
 Partition table `partitions_ota.csv` is byte-identical to the legacy image and cannot change via OTA.
-ESP-IDF v5.5.5. `PROJECT_VER` = `git describe` + `-<site>`.
+ESP-IDF v5.5.2. `PROJECT_VER` = `git describe` + `-<site>`.
 
 Chip revision: images target ESP32-P4 < 3.0 (0.1–1.99) by default. `config/<site>.sdkconfig`, if present, is applied
 after `sdkconfig.defaults`; `herc-hotel` uses it to target 3.00–3.99. The bottle board (`e7fb1c`) is 3.x and the bench
 board (`e19347`) < 3.0 (**confirmed** 2026-12-17 by which OTA image headers each accepts). An image for one range is
 refused by the other (`ESP_ERR_INVALID_VERSION`). The 3.x image is **not yet run on hardware**.
-ESP-IDF is held below 5.5.6: with v5.5.7 the camera fails at `VIDIOC_STREAMON` on the bench board (CSI driver
-"failed to configure format conversion" with esp_video 1.4.1, **confirmed** 2026-12-17).
+ESP-IDF is held at v5.5.2 for esp_video 1.4.1. From v5.5.3 the camera fails at `VIDIOC_STREAMON` on revision 3.x
+(`isp_start_wbg: failed to start wbg`, **confirmed** on the bottle board with v5.5.5, 2026-12-17); from v5.5.6 it also
+fails below 3.0 (CSI "failed to configure format conversion", **confirmed** on the bench board with v5.5.7).
 
 ## 3. Configuration
 
@@ -122,7 +123,8 @@ hostname, MQTT URI, zenoh locator/domain/node and SNTP server, no credentials); 
 `GET|POST /api/ota` (record / URL, see below), `POST /api/ota/boot_previous`; `POST /api/ring`
 (same JSON as MQTT `cmd/ring`, reported as
 `source: http`); `POST /api/ring/default` (stored default brightness, see below); `GET|POST /api/labels` (analog channel labels, see below); `GET /api/snapshot` (raw values, ring and nav-LED state, `ring_default_brightness` as JSON);
-camera `/snapshot.jpg` and the `/focus` lens-adjustment page. Thirteen routes.
+camera `/snapshot.jpg` and the `/focus` lens-adjustment page. Thirteen routes. While the camera is not ready, the
+`/snapshot.jpg` 503 body carries the warning and error log lines from camera start-up (up to 1 KiB).
 
 **Channel labels.** The dashboard lets a user type a note per analog channel (what it is wired to, ≤ 32 printable ASCII
 characters, blank by default). They are stored in NVS namespace `labels` (one key per channel, `a<port>c<ch>`), separate

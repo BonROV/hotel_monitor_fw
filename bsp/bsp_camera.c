@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +66,44 @@ static void set_error(const char *msg, esp_err_t err)
     {
         snprintf(s_last_error, sizeof(s_last_error), "%s:%s", msg, esp_err_to_name(err));
     }
+}
+
+/* Warning and error log lines from camera start-up, returned with the /snapshot.jpg 503 reply: the
+ * serial log cannot be read once the board is in the bottle. */
+static char s_init_log[1024];
+static size_t s_init_log_len;
+static vprintf_like_t s_prev_vprintf;
+static portMUX_TYPE s_init_log_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static int init_log_vprintf(const char *fmt, va_list args)
+{
+    const char *p = fmt;
+    if (*p == '\033') /* colour prefix */
+    {
+        p = strchr(p, 'm');
+        p = p ? p + 1 : fmt;
+    }
+    if ((p[0] == 'E' || p[0] == 'W') && p[1] == ' ' && p[2] == '(')
+    {
+        char line[160];
+        va_list copy;
+        va_copy(copy, args);
+        int n = vsnprintf(line, sizeof(line), p, copy);
+        va_end(copy);
+        if (n > 0)
+        {
+            size_t len = (size_t)n < sizeof(line) ? (size_t)n : sizeof(line) - 1;
+            portENTER_CRITICAL(&s_init_log_mux);
+            if (len > sizeof(s_init_log) - 1 - s_init_log_len)
+            {
+                len = sizeof(s_init_log) - 1 - s_init_log_len;
+            }
+            memcpy(s_init_log + s_init_log_len, line, len);
+            s_init_log_len += len;
+            portEXIT_CRITICAL(&s_init_log_mux);
+        }
+    }
+    return s_prev_vprintf(fmt, args);
 }
 
 static esp_err_t sync_buffer(uint32_t index, uint32_t flags)
@@ -183,7 +222,17 @@ static esp_err_t h_snapshot(httpd_req_t *req)
     {
         httpd_resp_set_status(req, "503 Service Unavailable");
         httpd_resp_set_type(req, "text/plain");
-        httpd_resp_sendstr(req, s_last_error);
+        if (s_ready)
+        {
+            httpd_resp_sendstr(req, s_last_error);
+        }
+        else
+        {
+            httpd_resp_sendstr_chunk(req, s_last_error);
+            httpd_resp_sendstr_chunk(req, "\n");
+            httpd_resp_sendstr_chunk(req, s_init_log);
+            httpd_resp_sendstr_chunk(req, NULL);
+        }
     }
     return ESP_OK;
 }
@@ -358,9 +407,11 @@ static esp_err_t init_device(void)
     s_cam.enc_lock = xSemaphoreCreateMutex();
     s_cam.capture_lock = xSemaphoreCreateMutex();
     ESP_GOTO_ON_FALSE(s_cam.enc_lock && s_cam.capture_lock, ESP_ERR_NO_MEM, fail, TAG, "locks");
+    /* Before STREAMON: the gains are then applied once as the ISP starts. Setting them on a running
+     * ISP fails on chip revision 3.x when two updates land in the same frame. */
+    set_white_balance();
     ESP_GOTO_ON_ERROR(ioctl(s_cam.fd, VIDIOC_STREAMON, &type), fail, TAG, "streamon");
 
-    set_white_balance();
     s_ready = true;
     set_error("ok", ESP_OK);
     ESP_LOGI(TAG, "ready %" PRIu32 "x%" PRIu32 " fmt=%" PRIu32 " buffer=%" PRIu32, s_cam.width,
@@ -401,7 +452,9 @@ static void camera_start_task(void *arg)
     };
     if (s_video_init_done)
     {
+        s_prev_vprintf = esp_log_set_vprintf(init_log_vprintf);
         (void)init_device();
+        (void)esp_log_set_vprintf(s_prev_vprintf);
     }
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
     {
