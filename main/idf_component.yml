@@ -1,6 +1,6 @@
 # Every managed component is pinned to the version in the legacy image's dependencies.lock.
 dependencies:
-  idf: ">=5.5.2,<5.5.6"   # 5.5.2 adds P4 rev 3.x; from 5.5.6 the CSI driver refuses esp_video 1.4.1 formats
+  idf: "==5.5.2"   # only release that has P4 rev 3.x support and still starts the esp_video 1.4.1 camera on it
   espressif/mqtt: "==1.0.0"
   espressif/led_strip: "==3.0.3"
   espressif/esp_video: "==1.4.1"

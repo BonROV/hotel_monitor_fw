@@ -38,7 +38,7 @@ include(picoros_host.cmake) # microcdr + picoros_serdes from the Pico-ROS submod
 
 # cJSON exactly as ESP-IDF ships it (components/json), so host tests exercise the same parser.
 if(NOT DEFINED ENV{IDF_PATH})
-    set(ENV{IDF_PATH} "$ENV{HOME}/esp/esp-idf-v5.5.5")
+    set(ENV{IDF_PATH} "$ENV{HOME}/esp/esp-idf-v5.5.2")
 endif()
 add_library(cjson STATIC "$ENV{IDF_PATH}/components/json/cJSON/cJSON.c")
 target_include_directories(cjson PUBLIC "$ENV{IDF_PATH}/components/json/cJSON")
