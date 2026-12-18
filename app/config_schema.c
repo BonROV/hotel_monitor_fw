@@ -24,9 +24,10 @@ static const char *const net_modes[] = {"dhcp", "static", NULL};
 static const char *const parities[] = {"none", "even", "odd", NULL};
 static const char *const frame_modes[] = {"delimiter", "idle_gap", "fixed_length", NULL};
 static const char *const serial_parsers[] = {"none", "bender", NULL};
+static const char *const led_patterns[] = {"solid", "blink", "off", NULL}; /* hh_led_pattern_t */
 
 /* The keys a site or vehicle may change. Everything else (topic names, rates, PGA ranges, timeouts,
- * LED defaults, OTA policy) is fixed in hh_config_apply_fixed() below and documented in
+ * nav-LED default, OTA policy) is fixed in hh_config_apply_fixed() below and documented in
  * docs/DESIGN.md §3. */
 const hh_cfg_field_t hh_cfg_fields[] = {
     F_U8("schema_version", schema_version, HH_CFG_SCHEMA_VERSION, HH_CFG_SCHEMA_VERSION),
@@ -81,6 +82,12 @@ const hh_cfg_field_t hh_cfg_fields[] = {
     F_U8("ring_led.count", ring.count, 1, 64),
     F_BOOL("ring_led.commands_enabled", ring.commands_enabled),
     F_U32("ring_led.command_timeout_s", ring.command_timeout_s, 1, 86400),
+    F_ENUM("ring_led.default.pattern", ring.def_pattern, led_patterns),
+    F_U8("ring_led.default.r", ring.def_r, 0, 255),
+    F_U8("ring_led.default.g", ring.def_g, 0, 255),
+    F_U8("ring_led.default.b", ring.def_b, 0, 255),
+    F_U8("ring_led.default.w", ring.def_w, 0, 255),
+    F_U8("ring_led.default.brightness", ring.def_brightness, 0, 255),
 
     F_BOOL("nav_leds.enabled", nav.enabled),
     F_BOOL("camera.enabled", camera.enabled),
@@ -472,13 +479,7 @@ void hh_config_apply_fixed(hh_config_t *cfg)
     cfg->serial.bender_ros_rate_hz = 10;
 
     cfg->ring.max_level = 255;
-    cfg->ring.def_pattern = HH_LED_BLINK; /* default: red blink at 2 Hz, brightness 1 (legacy) */
-    cfg->ring.def_r = 255;
-    cfg->ring.def_g = 0;
-    cfg->ring.def_b = 0;
-    cfg->ring.def_w = 0;
-    cfg->ring.def_brightness = 1;
-    cfg->ring.def_period_ms = 500;
+    cfg->ring.def_period_ms = 500; /* blink default: 2 Hz */
     set_str(cfg->ring.cmd_topic, sizeof(cfg->ring.cmd_topic), "cmd/ring");
     set_str(cfg->ring.state_topic, sizeof(cfg->ring.state_topic), "state/ring");
     cfg->ring.state_refresh_s = 10;

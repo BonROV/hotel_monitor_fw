@@ -5,14 +5,18 @@
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <unistd.h>
 
 #include "esp_cache.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_private/esp_cache_private.h"
+#include "esp_video_device.h"
+#include "esp_video_isp_ioctl.h"
 #include "example_video_common.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -77,6 +81,21 @@ static esp_err_t sync_buffer(uint32_t index, uint32_t flags)
     return esp_cache_msync((void *)astart, asize, flags);
 }
 
+static void requeue(struct v4l2_buffer *buf)
+{
+    if (buf->index >= BUFFER_COUNT)
+    {
+        return;
+    }
+    if (s_cam.buffer_memory == V4L2_MEMORY_USERPTR)
+    {
+        (void)sync_buffer(buf->index, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+        buf->m.userptr = (unsigned long)s_cam.buffer[buf->index];
+        buf->length = s_cam.buffer_size;
+    }
+    (void)ioctl(s_cam.fd, VIDIOC_QBUF, buf);
+}
+
 static esp_err_t capture_jpeg(httpd_req_t *req)
 {
     esp_err_t ret = ESP_OK;
@@ -91,6 +110,13 @@ static esp_err_t capture_jpeg(httpd_req_t *req)
                           pdPASS,
                       ESP_ERR_TIMEOUT, fail, TAG, "capture busy");
     locked = true;
+
+    /* The driver stops filling buffers nobody collects, so the ones waiting date from the previous
+     * request. Hand them back and take the next frame instead. */
+    for (int i = 0; i < BUFFER_COUNT && ioctl(s_cam.fd, VIDIOC_DQBUF, &buf) == 0; i++)
+    {
+        requeue(&buf);
+    }
 
     TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(DQBUF_TIMEOUT_MS);
     do
@@ -132,16 +158,7 @@ static esp_err_t capture_jpeg(httpd_req_t *req)
     }
 
 requeue:
-    if (s_cam.buffer_memory == V4L2_MEMORY_USERPTR && buf.index < BUFFER_COUNT)
-    {
-        (void)sync_buffer(buf.index, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
-        buf.m.userptr = (unsigned long)s_cam.buffer[buf.index];
-        buf.length = s_cam.buffer_size;
-    }
-    if (buf.index < BUFFER_COUNT)
-    {
-        (void)ioctl(s_cam.fd, VIDIOC_QBUF, &buf);
-    }
+    requeue(&buf);
 fail:
     if (ret != ESP_OK)
     {
@@ -200,6 +217,70 @@ static esp_err_t h_focus(httpd_req_t *req)
         "load();</script></main></body></html>";
     httpd_resp_set_type(req, "text/html");
     return httpd_resp_send(req, html, HTTPD_RESP_USE_STRLEN);
+}
+
+/* TEMP-CAMTUNE (bench only, remove before commit): /camtune?r=<gain*1000>&b=<gain*1000>&ae=<2..235>
+ */
+static esp_err_t h_camtune(httpd_req_t *req)
+{
+    static int isp_fd = -1;
+    char q[96] = "", v[16], out[160];
+    int n = 0;
+    (void)httpd_req_get_url_query_str(req, q, sizeof(q));
+    if (isp_fd < 0)
+    {
+        isp_fd = open(ESP_VIDEO_ISP1_DEVICE_NAME, O_RDWR);
+    }
+    static const struct
+    {
+        const char *key;
+        uint32_t cid;
+        bool isp;
+    } k[] = {{"r", V4L2_CID_RED_BALANCE, true},
+             {"b", V4L2_CID_BLUE_BALANCE, true},
+             {"ae", V4L2_CID_EXPOSURE, false}};
+    for (size_t i = 0; i < 3; i++)
+    {
+        if (httpd_query_key_value(q, k[i].key, v, sizeof(v)) != ESP_OK)
+        {
+            continue;
+        }
+        struct v4l2_ext_control c = {.id = k[i].cid, .value = atoi(v)};
+        struct v4l2_ext_controls cs = {
+            .ctrl_class = V4L2_CTRL_CLASS_USER, .count = 1, .controls = &c};
+        int rc = ioctl(k[i].isp ? isp_fd : s_cam.fd, VIDIOC_S_EXT_CTRLS, &cs);
+        n += snprintf(out + n, sizeof(out) - (size_t)n, "%s=%d rc=%d errno=%d\n", k[i].key,
+                      (int)c.value, rc, rc ? errno : 0);
+    }
+    out[n] = '\0';
+    httpd_resp_set_type(req, "text/plain");
+    return httpd_resp_sendstr(req, n ? out : "nothing set\n");
+}
+
+/* The stock OV5647 tuning has no white balance. The ring is the only light in the bottle, so fixed
+ * gains are enough: steel read neutral under the ring's white LEDs with these (bench, 2026-12-17).
+ */
+#define WB_RED_GAIN_X1000  840
+#define WB_BLUE_GAIN_X1000 1300
+
+static void set_white_balance(void)
+{
+    int fd = open(ESP_VIDEO_ISP1_DEVICE_NAME, O_RDWR);
+    struct v4l2_ext_control c[2] = {{.id = V4L2_CID_RED_BALANCE, .value = WB_RED_GAIN_X1000},
+                                    {.id = V4L2_CID_BLUE_BALANCE, .value = WB_BLUE_GAIN_X1000}};
+    for (int i = 0; i < 2; i++)
+    {
+        struct v4l2_ext_controls cs = {
+            .ctrl_class = V4L2_CTRL_CLASS_USER, .count = 1, .controls = &c[i]};
+        if (fd < 0 || ioctl(fd, VIDIOC_S_EXT_CTRLS, &cs) != 0)
+        {
+            ESP_LOGW(TAG, "white balance not set (errno %d)", errno);
+        }
+    }
+    if (fd >= 0)
+    {
+        close(fd);
+    }
 }
 
 static esp_err_t init_device(void)
@@ -279,6 +360,7 @@ static esp_err_t init_device(void)
     ESP_GOTO_ON_FALSE(s_cam.enc_lock && s_cam.capture_lock, ESP_ERR_NO_MEM, fail, TAG, "locks");
     ESP_GOTO_ON_ERROR(ioctl(s_cam.fd, VIDIOC_STREAMON, &type), fail, TAG, "streamon");
 
+    set_white_balance();
     s_ready = true;
     set_error("ok", ESP_OK);
     ESP_LOGI(TAG, "ready %" PRIu32 "x%" PRIu32 " fmt=%" PRIu32 " buffer=%" PRIu32, s_cam.width,
@@ -315,6 +397,7 @@ static void camera_start_task(void *arg)
     static const httpd_uri_t uris[] = {
         {.uri = "/snapshot.jpg", .method = HTTP_GET, .handler = h_snapshot},
         {.uri = "/focus", .method = HTTP_GET, .handler = h_focus},
+        {.uri = "/camtune", .method = HTTP_GET, .handler = h_camtune}, /* TEMP-CAMTUNE */
     };
     if (s_video_init_done)
     {

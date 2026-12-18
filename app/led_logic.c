@@ -45,6 +45,15 @@ void hh_ring_command(hh_ring_logic_t *l, uint8_t pattern, uint8_t r, uint8_t g, 
     l->change_count++;
 }
 
+void hh_ring_set_default_brightness(hh_ring_logic_t *l, uint8_t brightness)
+{
+    if (l->def.brightness != brightness)
+    {
+        l->def.brightness = brightness;
+        l->change_count++;
+    }
+}
+
 bool hh_ring_tick(hh_ring_logic_t *l, uint64_t now_ms)
 {
     if (l->cmd_active && now_ms >= l->cmd_expires_ms)

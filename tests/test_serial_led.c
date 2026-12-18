@@ -142,6 +142,14 @@ static void test_ring_logic(void)
     TEST_ASSERT_FALSE(l.cmd_active);
     TEST_ASSERT_EQUAL_UINT(before + 1, l.change_count);
 
+    /* stored default brightness: an active command is untouched, the default follows */
+    hh_ring_set_default_brightness(&l, 128);
+    TEST_ASSERT_EQUAL_UINT(before + 2, l.change_count);
+    hh_ring_set_default_brightness(&l, 128); /* no change, no bump */
+    TEST_ASSERT_EQUAL_UINT(before + 2, l.change_count);
+    hh_ring_frame(&l, 40500, &fr);     /* blink on-phase */
+    TEST_ASSERT_EQUAL_UINT(100, fr.r); /* 255 * 128/255 = 128, capped to 100 */
+
     /* off pattern */
     hh_ring_command(&l, HH_LED_OFF, 0, 0, 0, 0, 255, 0, 10, HH_LED_SRC_MQTT, 50000, 600);
     hh_ring_frame(&l, 50001, &fr);
