@@ -91,6 +91,7 @@ const hh_cfg_field_t hh_cfg_fields[] = {
 
     F_BOOL("nav_leds.enabled", nav.enabled),
     F_BOOL("camera.enabled", camera.enabled),
+    F_U8("camera.ae_target", camera.ae_target, 2, 235),
     F_BOOL("web.enabled", web.enabled),
 };
 

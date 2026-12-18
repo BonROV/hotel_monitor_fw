@@ -152,7 +152,9 @@ static void ota_task(void *arg)
     esp_https_ota_handle_t handle = NULL;
     esp_app_desc_t desc;
     esp_err_t e;
+    bool rebooting = false;
 
+    bsp_camera_suspend();
     esp_http_client_config_t http = {
         .url = s_url,
         .timeout_ms = 15000,
@@ -236,8 +238,13 @@ static void ota_task(void *arg)
     }
     set_state(OTA_REBOOTING, NULL);
     bsp_request_reboot("ota");
+    rebooting = true;
 
 done:
+    if (!rebooting)
+    {
+        bsp_camera_resume();
+    }
     atomic_store(&s_running, false);
     vTaskDelete(NULL);
 }

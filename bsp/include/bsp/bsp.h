@@ -123,6 +123,8 @@ void supervisor_fill_health(hh_health_t *h);
 void bsp_camera_pre_net_init(void); /* before networking, as the legacy image did */
 void bsp_camera_start(void);        /* after the HTTP server exists */
 void bsp_camera_fill_health(hh_health_t *h);
+void bsp_camera_suspend(void); /* stop the stream while an update writes flash */
+void bsp_camera_resume(void);  /* after a failed update */
 
 /* ---- Ethernet ---- */
 void bsp_eth_start(void);

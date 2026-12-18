@@ -228,6 +228,7 @@ typedef struct
     {
         bool enabled;
         uint8_t jpeg_quality;
+        uint8_t ae_target; /* sensor auto-exposure target, 2..235 */
     } camera;
 
     struct

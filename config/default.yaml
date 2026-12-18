@@ -83,6 +83,7 @@ nav_leds:                             # J7 GPIO25 port / GPIO26 stbd. No command
 
 camera:
   enabled: true
+  ae_target: 80                       # OV5647 auto-exposure target, 2..235 (80 = sensor default)
 
 web:
   enabled: true                       # HTTP on port 80: dashboard, /api/*, camera snapshot
